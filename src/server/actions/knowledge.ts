@@ -82,6 +82,26 @@ export async function unlinkQuoteKnowledgeAction(quoteId: string, knowledgeId: s
   }
 }
 
+export async function linkBookKnowledgeAction(bookId: string, knowledgeId: string): Promise<ActionResult> {
+  try {
+    await k.linkBookKnowledge(prisma, bookId, knowledgeId);
+    syncSheetLater("knowledge", knowledgeId);
+    return done(undefined);
+  } catch (e) {
+    return toUserError(e);
+  }
+}
+
+export async function unlinkBookKnowledgeAction(bookId: string, knowledgeId: string): Promise<ActionResult> {
+  try {
+    await k.unlinkBookKnowledge(prisma, bookId, knowledgeId);
+    syncSheetLater("knowledge", knowledgeId);
+    return done(undefined);
+  } catch (e) {
+    return toUserError(e);
+  }
+}
+
 export async function renameKnowledgeCategoryAction(from: string | null, to: string): Promise<ActionResult<{ count: number; merged: boolean }>> {
   try {
     const r = await k.renameKnowledgeCategory(prisma, from, to);

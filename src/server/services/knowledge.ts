@@ -100,6 +100,25 @@ export async function linkQuoteKnowledge(db: Db, quoteId: string, knowledgeId: s
   });
 }
 
+/** 本と既存の知識をあとから関連付ける（知識の「関連書籍」に加わる） */
+export async function linkBookKnowledge(db: Db, bookId: string, knowledgeId: string) {
+  const [book, k] = await Promise.all([
+    db.book.findUnique({ where: { id: bookId }, select: { id: true } }),
+    db.knowledgeNote.findUnique({ where: { id: knowledgeId }, select: { id: true } }),
+  ]);
+  if (!book) throw new NotFoundError("本");
+  if (!k) throw new NotFoundError("知識");
+  await db.$transaction(async (tx) => {
+    await tx.bookKnowledge.upsert({ where: { bookId_knowledgeId: { bookId, knowledgeId } }, create: { bookId, knowledgeId }, update: {} });
+    await tx.knowledgeNote.update({ where: { id: knowledgeId }, data: { updatedAt: new Date() } });
+  });
+}
+
+/** 本と知識の関連付けを解除する（この本のフレーズと知識のつながりはそのまま残す） */
+export async function unlinkBookKnowledge(db: Db, bookId: string, knowledgeId: string) {
+  await db.bookKnowledge.deleteMany({ where: { bookId, knowledgeId } });
+}
+
 /** フレーズと知識の関連付けを解除する（関連書籍はそのまま残す） */
 export async function unlinkQuoteKnowledge(db: Db, quoteId: string, knowledgeId: string) {
   await db.quoteKnowledge.deleteMany({ where: { quoteId, knowledgeId } });
