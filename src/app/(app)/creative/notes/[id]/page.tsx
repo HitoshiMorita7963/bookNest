@@ -9,14 +9,23 @@ import { CategoryBadge, NoteStatusBadge } from "@/components/creative/bits";
 import { AddToProjectButton, LinkList, NoteMenu, NoteStatusSwitcher } from "@/components/creative/note-client";
 import { LINK_TARGET_LABEL, LINK_SOURCE_ICON } from "@/lib/constants";
 import { ReadMore } from "@/components/ui/read-more";
+import { NoteForm } from "@/components/creative/note-form";
+import { EditCancelButton } from "@/components/layout/edit-cancel";
+import { EDIT_SUBMIT_SLOT, EditSubmitSlot } from "@/components/ui/slot-portal";
+import type { CreativeCategory, NoteStatus } from "@/lib/constants";
 
 export const metadata = { title: "創作メモ" };
 
 const SOURCE_ICON = LINK_SOURCE_ICON;
 const TARGET_ICON = { project: "✍️", character: "👤", world: "🌍", plot: "📋", chapter: "📖", scene: "🎬", note: "💡" } as const;
 
-export default async function CreativeNotePage({ params }: { params: Promise<{ id: string }> }) {
+/**
+ * 創作メモの画面。見るのも編集するのもこの1画面で行う（?edit=1 のとき上の部分が入力欄になり、「更新する」は画面の一番下）。
+ * 作品・読書資料とのつながりは、編集中も同じ場所でその場で変えられる。
+ */
+export default async function CreativeNotePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
   const { id } = await params;
+  const editing = (await searchParams).edit === "1";
   const n = await getCreativeNote(prisma, id);
   if (!n) notFound();
   const similar = await findSimilarNotes(prisma, `${n.title} ${n.content}`, { excludeId: n.id });
@@ -38,8 +47,20 @@ export default async function CreativeNotePage({ params }: { params: Promise<{ i
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="💡 創作メモ" back actions={<NoteMenu id={n.id} title={n.title} />} />
+      <PageHeader
+        title={editing ? "創作メモを編集" : "💡 創作メモ"}
+        back
+        actions={editing ? <EditCancelButton href={`/creative/notes/${n.id}`} /> : <NoteMenu id={n.id} title={n.title} />}
+      />
       <article className="space-y-6">
+        {editing ? (
+          <NoteForm
+            noteId={n.id}
+            submitSlotId={EDIT_SUBMIT_SLOT}
+            initial={{ title: n.title, content: n.content, category: n.category as CreativeCategory, status: n.status as NoteStatus, tags: n.tags.map((t) => t.tag.name).join("、") }}
+          />
+        ) : (
+          <>
         <header className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <CategoryBadge category={n.category} />
@@ -60,7 +81,10 @@ export default async function CreativeNotePage({ params }: { params: Promise<{ i
           </div>
         ) : null}
 
+        {/* 状態はすぐ保存される。編集中はフォームの「ステータス」で変える（古い値で上書きしないように） */}
         <NoteStatusSwitcher id={n.id} status={n.status} />
+          </>
+        )}
 
         <section>
           <SectionTitle action={<AddToProjectButton source={{ kind: "note", id: n.id }} />}>✍️ このメモを使っている作品</SectionTitle>
@@ -91,6 +115,7 @@ export default async function CreativeNotePage({ params }: { params: Promise<{ i
         <p className="text-xs text-muted-foreground">
           作成 {format(n.createdAt, "yyyy/M/d HH:mm")} ・ 更新 {format(n.updatedAt, "yyyy/M/d HH:mm")}
         </p>
+        {editing ? <EditSubmitSlot /> : null}
       </article>
     </div>
   );

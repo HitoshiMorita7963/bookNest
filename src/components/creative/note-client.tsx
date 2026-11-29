@@ -107,7 +107,7 @@ export function NoteMenu({ id, title }: { id: string; title: string }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
-            <Link href={`/creative/notes/${id}/edit`}>
+            <Link href={`/creative/notes/${id}?edit=1`}>
               <Pencil /> 編集
             </Link>
           </DropdownMenuItem>

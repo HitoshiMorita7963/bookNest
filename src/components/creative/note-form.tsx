@@ -11,6 +11,7 @@ import { NOTE_STATUSES, NOTE_STATUS_LABEL, type CreativeCategory, type NoteStatu
 import { splitList } from "@/lib/utils";
 import { createCreativeNoteAction, updateCreativeNoteAction } from "@/server/actions/creative";
 import type { LinkInput } from "@/lib/validators";
+import { SlotPortal } from "@/components/ui/slot-portal";
 
 export interface NoteFormValues {
   title: string;
@@ -31,7 +32,10 @@ export function NoteForm({
   onSaved,
   onSubmitValues,
   submitLabel,
+  submitSlotId,
 }: {
+  /** 指定すると、保存ボタンをこの id の要素の中に出す（創作メモの画面の中で編集するとき：画面の一番下） */
+  submitSlotId?: string;
   noteId?: string;
   initial?: Partial<NoteFormValues>;
   /** 元資料・作品への紐付け（「創作に使う」から作る場合） */
@@ -61,11 +65,20 @@ export function NoteForm({
       toast.success(editing ? "創作メモを更新しました" : "💡 創作メモを保存しました");
       if (onSaved) onSaved(res.data.id);
       else {
-        router.push(`/creative/notes/${res.data.id}`);
+        // 編集は創作メモの画面の中で行うので、同じ画面の表示に戻す（戻るで編集中に戻らないよう replace）
+        if (editing) router.replace(`/creative/notes/${noteId}`, { scroll: false });
+        else router.push(`/creative/notes/${res.data.id}`);
         router.refresh();
       }
     });
   }
+
+  const submitButton = (
+    <Button size="lg" className="w-full" onClick={save} disabled={pending}>
+      {pending ? <Loader2 className="animate-spin" /> : <Save />}
+      {submitLabel ?? (editing ? "更新する" : "保存する")}
+    </Button>
+  );
 
   return (
     <div className="space-y-4">
@@ -103,10 +116,7 @@ export function NoteForm({
           {error}
         </p>
       ) : null}
-      <Button size="lg" className="w-full" onClick={save} disabled={pending}>
-        {pending ? <Loader2 className="animate-spin" /> : <Save />}
-        {submitLabel ?? (editing ? "更新する" : "保存する")}
-      </Button>
+      {submitSlotId ? <SlotPortal slotId={submitSlotId}>{submitButton}</SlotPortal> : submitButton}
     </div>
   );
 }

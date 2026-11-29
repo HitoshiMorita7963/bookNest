@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { BookOpen, Brain, Heart, Loader2, Sparkles, X } from "lucide-react";
@@ -12,6 +11,7 @@ import { BookCover } from "@/components/books/book-cover";
 import { SelectKnowledgeButton } from "@/components/knowledge/quote-knowledge-links";
 import { QueueCreativeUseButton, type QueuedCreativeUse } from "@/components/creative/use-in-creative";
 import { quoted } from "@/lib/quote-marks";
+import { SlotPortal } from "@/components/ui/slot-portal";
 import { createQuoteAction, listTagNamesAction, updateQuoteAction } from "@/server/actions/quotes";
 import { splitList, cn } from "@/lib/utils";
 
@@ -24,8 +24,6 @@ export interface QuoteFormValues {
   book: { id: string; title: string; coverImage: string | null } | null;
   originalImage: string | null;
 }
-
-const noSubscribe = () => () => undefined;
 
 export function QuoteForm({
   quoteId,
@@ -58,12 +56,6 @@ export function QuoteForm({
   const [knowledge, setKnowledge] = useState<{ id: string; title: string; category: string | null }[]>([]);
   // 新しいフレーズのときだけ：保存と一緒に実行する「創作に使う」
   const [uses, setUses] = useState<QueuedCreativeUse[]>([]);
-  // 置き場所の要素はサーバーの描画にあるので、画面に出たあと（クライアント）で探す
-  const submitSlot = useSyncExternalStore(
-    noSubscribe,
-    () => (submitSlotId ? document.getElementById(submitSlotId) : null),
-    () => null,
-  );
 
   const [seenVersion, setSeenVersion] = useState(textVersion);
   if (seenVersion !== textVersion) {
@@ -287,7 +279,7 @@ export function QuoteForm({
       ) : null}
 
       {submitSlotId ? (
-        submitSlot ? createPortal(submitButton, submitSlot) : null
+        <SlotPortal slotId={submitSlotId}>{submitButton}</SlotPortal>
       ) : (
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0">
           {submitButton}

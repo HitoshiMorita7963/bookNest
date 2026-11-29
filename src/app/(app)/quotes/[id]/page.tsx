@@ -14,6 +14,7 @@ import { QuoteKnowledgeSection } from "@/components/knowledge/quote-knowledge-se
 import { quoted } from "@/lib/quote-marks";
 import { QuoteForm } from "@/components/quotes/quote-form";
 import { Button } from "@/components/ui/button";
+import { EDIT_SUBMIT_SLOT, EditSubmitSlot } from "@/components/ui/slot-portal";
 
 export const metadata = { title: "フレーズ" };
 
@@ -48,7 +49,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         {editing ? (
           <QuoteForm
             quoteId={q.id}
-            submitSlotId="quote-submit"
+            submitSlotId={EDIT_SUBMIT_SLOT}
             initial={{
               text: q.text,
               pageNumber: q.pageNumber ?? "",
@@ -117,7 +118,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           {q.updatedAt.getTime() - q.createdAt.getTime() > 60000 ? ` ・ 更新 ${format(q.updatedAt, "yyyy/M/d")}` : ""}
         </p>
         {/* 編集中の「更新する」は、関連する知識・創作への利用まで見終えたこの位置（削除の上）に出す */}
-        {editing ? <div id="quote-submit" /> : null}
+        {editing ? <EditSubmitSlot /> : null}
         <DeleteQuoteButton id={q.id} />
       </article>
     </div>

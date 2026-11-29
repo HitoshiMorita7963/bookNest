@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { ArrowRight, ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { getKnowledge } from "@/server/services/knowledge";
+import { getKnowledge, knowledgeFacets } from "@/server/services/knowledge";
 import { PageHeader } from "@/components/layout/page-header";
 import { BookCover } from "@/components/books/book-cover";
 import { SectionTitle, TagChip, authorNames } from "@/components/books/bits";
@@ -15,6 +15,9 @@ import { LinkQuoteToKnowledgeButton, UnlinkQuoteKnowledgeButton } from "@/compon
 import { NewsInterestButton, UnlinkNewsButton } from "@/components/news/news-client";
 import { listSavedNews } from "@/server/services/news";
 import { getSettings } from "@/server/services/settings";
+import { KnowledgeForm } from "@/components/knowledge/knowledge-form";
+import { EditCancelButton } from "@/components/layout/edit-cancel";
+import { EDIT_SUBMIT_SLOT, EditSubmitSlot } from "@/components/ui/slot-portal";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,19 +25,48 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: k?.title ?? "知識" };
 }
 
-export default async function KnowledgeDetailPage({ params }: { params: Promise<{ id: string }> }) {
+/**
+ * 知識の画面。見るのも編集するのもこの1画面で行う（?edit=1 のとき上の部分が入力欄になり、「更新する」は画面の一番下）。
+ * 関連書籍・元になったフレーズは編集のフォームで選ぶので、編集中はその場で変える欄を出さない（古い値で上書きしないように）。
+ */
+export default async function KnowledgeDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
   const { id } = await params;
+  const editing = (await searchParams).edit === "1";
   const k = await getKnowledge(prisma, id);
   if (!k) notFound();
-  const [news, settings] = await Promise.all([listSavedNews(prisma, { knowledgeId: k.id, take: 30 }), getSettings(prisma)]);
+  const [news, settings, facets] = await Promise.all([
+    listSavedNews(prisma, { knowledgeId: k.id, take: 30 }),
+    getSettings(prisma),
+    editing ? knowledgeFacets(prisma) : null,
+  ]);
   const links = [
     ...k.linksFrom.map((l) => ({ dir: "to" as const, note: l.to, label: l.label })),
     ...k.linksTo.map((l) => ({ dir: "from" as const, note: l.from, label: l.label })),
   ];
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title={k.title} back actions={<KnowledgeMenu id={k.id} title={k.title} />} />
+      <PageHeader
+        title={editing ? "知識ノートを編集" : k.title}
+        back
+        actions={editing ? <EditCancelButton href={`/knowledge/${k.id}`} /> : <KnowledgeMenu id={k.id} title={k.title} />}
+      />
       <article className="space-y-8">
+        {editing ? (
+          <KnowledgeForm
+            id={k.id}
+            submitSlotId={EDIT_SUBMIT_SLOT}
+            categories={facets?.categories.map((c) => c.name) ?? []}
+            initial={{
+              title: k.title,
+              content: k.content,
+              category: k.category ?? "",
+              tags: k.tags.map((t) => t.tag.name).join("、"),
+              books: k.books.map((b) => ({ id: b.book.id, title: b.book.title })),
+              quotes: k.quotes.map((q) => ({ id: q.quote.id, text: q.quote.text })),
+            }}
+          />
+        ) : (
+          <>
         <header className="space-y-2">
           {k.category ? (
             <Link href={`/knowledge?category=${encodeURIComponent(k.category)}`} className="inline-block rounded-full bg-secondary px-3 py-1 text-xs">
@@ -93,6 +125,8 @@ export default async function KnowledgeDetailPage({ params }: { params: Promise<
             <p className="text-sm text-muted-foreground">「フレーズを追加」から、この知識のきっかけになったフレーズを関連付けられます。</p>
           )}
         </section>
+          </>
+        )}
 
         {news.length ? (
           <section aria-label="関連ニュース">
@@ -140,6 +174,7 @@ export default async function KnowledgeDetailPage({ params }: { params: Promise<
         <p className="text-xs text-muted-foreground">
           作成 {format(k.createdAt, "yyyy/M/d")} ・ 更新 {format(k.updatedAt, "yyyy/M/d")}
         </p>
+        {editing ? <EditSubmitSlot /> : null}
       </article>
     </div>
   );
