@@ -83,8 +83,8 @@ export async function lookupIsbnAction(
   try {
     const parsed = parseIsbn(isbn);
     if (!parsed) return { ok: false, error: "ISBNの形式が正しくありません（10桁または13桁の数字）", code: "VALIDATION" };
-    const existing = await books.findBookByIsbn(prisma, parsed.isbn13);
-    const metadata = await bookMetadataService.lookupIsbn(parsed.isbn13);
+    // 登録済みかの確認と書誌の問い合わせは同時に行う
+    const [existing, metadata] = await Promise.all([books.findBookByIsbn(prisma, parsed.isbn13), bookMetadataService.lookupIsbn(parsed.isbn13)]);
     return { ok: true, data: { metadata, existing: existing ? { id: existing.id, title: existing.title } : null } };
   } catch (e) {
     console.error("[isbn lookup]", e);
