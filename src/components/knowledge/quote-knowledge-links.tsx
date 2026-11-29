@@ -7,7 +7,14 @@ import { Link2, Loader2, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form-controls";
 import { Sheet, SheetContent } from "@/components/ui/overlays";
-import { linkQuoteKnowledgeAction, pickKnowledgeAction, pickQuotesAction, unlinkQuoteKnowledgeAction } from "@/server/actions/knowledge";
+import {
+  linkBookKnowledgeAction,
+  linkQuoteKnowledgeAction,
+  pickKnowledgeAction,
+  pickQuotesAction,
+  unlinkBookKnowledgeAction,
+  unlinkQuoteKnowledgeAction,
+} from "@/server/actions/knowledge";
 import { truncate } from "@/lib/utils";
 import { quoted } from "@/lib/quote-marks";
 
@@ -145,6 +152,72 @@ export function SelectKnowledgeButton({ selectedIds, onSelect }: { selectedIds: 
         }}
       />
     </>
+  );
+}
+
+/** 本の画面：既存の知識とつなげる */
+export function LinkKnowledgeToBookButton({ bookId, linkedIds }: { bookId: string; linkedIds: string[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+        <Link2 /> 知識とつなげる
+      </Button>
+      <PickSheet
+        open={open}
+        onOpenChange={setOpen}
+        title="知識とつなげる"
+        description="この本から得た知識を選んでください"
+        placeholder="知識を検索"
+        search={searchKnowledge}
+        exclude={linkedIds}
+        onPick={async (it) => {
+          const res = await linkBookKnowledgeAction(bookId, it.id);
+          if (!res.ok) {
+            toast.error(res.error);
+            return false;
+          }
+          toast.success("知識とつなげました");
+          router.refresh();
+          return true;
+        }}
+      />
+    </>
+  );
+}
+
+/** 本と知識の関連付けを解除（元に戻せる） */
+export function UnlinkBookKnowledgeButton({ bookId, knowledgeId, title, className }: { bookId: string; knowledgeId: string; title: string; className?: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={`「${title}」との関連付けを解除`}
+      title="関連付けを解除"
+      disabled={pending}
+      className={className}
+      onClick={() =>
+        start(async () => {
+          const res = await unlinkBookKnowledgeAction(bookId, knowledgeId);
+          if (!res.ok) return void toast.error(res.error);
+          toast.success("関連付けを解除しました", {
+            action: {
+              label: "元に戻す",
+              onClick: async () => {
+                await linkBookKnowledgeAction(bookId, knowledgeId);
+                router.refresh();
+              },
+            },
+          });
+          router.refresh();
+        })
+      }
+    >
+      {pending ? <Loader2 className="size-4 animate-spin" /> : <X className="size-4" />}
+    </Button>
   );
 }
 

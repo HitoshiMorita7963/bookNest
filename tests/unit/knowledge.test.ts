@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db, resetDb } from "./helpers";
 import { createBook } from "@/server/services/books";
 import { createQuote } from "@/server/services/quotes";
-import { createKnowledge, deleteKnowledge, getKnowledge, getKnowledgeGraph, linkKnowledge, linkQuoteKnowledge, listKnowledge, renameKnowledgeCategory, unlinkKnowledge, unlinkQuoteKnowledge, updateKnowledge } from "@/server/services/knowledge";
+import { createKnowledge, deleteKnowledge, getKnowledge, getKnowledgeGraph, linkBookKnowledge, linkKnowledge, linkQuoteKnowledge, listKnowledge, renameKnowledgeCategory, unlinkBookKnowledge, unlinkKnowledge, unlinkQuoteKnowledge, updateKnowledge } from "@/server/services/knowledge";
 
 beforeEach(resetDb);
 
@@ -77,6 +77,21 @@ describe("linking quotes and knowledge later", () => {
     expect(await db.quoteKnowledge.count({ where: { knowledgeId: kn.id } })).toBe(0);
     expect(await db.bookKnowledge.count({ where: { knowledgeId: kn.id } })).toBe(1);
     await expect(linkQuoteKnowledge(db, "missing", kn.id)).rejects.toThrow();
+  });
+
+  it("links a book to existing knowledge, and unlinks only the book (the quote link stays)", async () => {
+    const book = await createBook(db, { title: "本からつなぐ" });
+    const q = await createQuote(db, { text: "本のフレーズ", bookId: book.id });
+    const kn = await createKnowledge(db, { title: "既存の知識" });
+    await linkBookKnowledge(db, book.id, kn.id);
+    await linkBookKnowledge(db, book.id, kn.id); // 2回目も問題ない
+    expect((await getKnowledge(db, kn.id))?.books.map((b) => b.book.id)).toEqual([book.id]);
+    await linkQuoteKnowledge(db, q.id, kn.id);
+    await unlinkBookKnowledge(db, book.id, kn.id);
+    expect(await db.bookKnowledge.count({ where: { knowledgeId: kn.id } })).toBe(0);
+    expect(await db.quoteKnowledge.count({ where: { knowledgeId: kn.id } })).toBe(1);
+    await expect(linkBookKnowledge(db, "missing", kn.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(linkBookKnowledge(db, book.id, "missing")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 

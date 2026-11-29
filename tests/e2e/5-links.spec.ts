@@ -172,3 +172,30 @@ test("新しいフレーズの登録画面で知識と「創作に使う」を�
   await expect(usage).toContainText("会話");
   await expect(usage.getByText("登録時に作るメモ")).toBeVisible();
 });
+
+test("本の画面で既存の知識とつなげ・外せる（新規で作るボタンも残る）", async ({ page }) => {
+  await createKnowledge(page, "本からつなぐ既存の知識");
+  await page.goto("/books/new?mode=manual");
+  await page.getByLabel("タイトル *").fill("知識とつなぐ本");
+  await page.getByRole("button", { name: "本棚に追加" }).click();
+  await expect(page).toHaveURL(/\/books\/c[a-z0-9]+$/);
+
+  const section = page.getByRole("region", { name: "関連する知識" });
+  await expect(section.getByRole("link", { name: "新規" })).toBeVisible();
+  await section.getByRole("button", { name: "知識とつなげる" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("知識を検索").fill("本からつなぐ");
+  await dialog.getByRole("button", { name: /本からつなぐ既存の知識/ }).click();
+  await expect(page.getByText("知識とつなげました")).toBeVisible();
+  await expect(section.getByRole("link", { name: /本からつなぐ既存の知識/ })).toBeVisible();
+
+  // 知識の画面の「関連書籍」にも出る
+  await section.getByRole("link", { name: /本からつなぐ既存の知識/ }).click();
+  await expect(page.getByRole("link", { name: /知識とつなぐ本/ })).toBeVisible();
+  await page.goBack();
+
+  // 外す
+  await section.getByRole("button", { name: "「本からつなぐ既存の知識」との関連付けを解除" }).click();
+  await expect(page.getByText("関連付けを解除しました")).toBeVisible();
+  await expect(section.getByRole("link", { name: /本からつなぐ既存の知識/ })).toHaveCount(0);
+});

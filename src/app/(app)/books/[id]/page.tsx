@@ -15,6 +15,7 @@ import { formatNumber } from "@/lib/utils";
 import { CreativeUsageSection } from "@/components/creative/usage-section";
 import { ReadMore } from "@/components/ui/read-more";
 import { SaveToCkButton } from "@/components/creative-knowledge/save-to-ck";
+import { LinkKnowledgeToBookButton, UnlinkBookKnowledgeButton } from "@/components/knowledge/quote-knowledge-links";
 import { BookForm } from "@/components/books/book-form";
 import { EditCancelButton } from "@/components/layout/edit-cancel";
 import { EDIT_SUBMIT_SLOT, EditSubmitSlot } from "@/components/ui/slot-portal";
@@ -104,16 +105,21 @@ export default async function BookDetailPage({ params, searchParams }: { params:
     </section>
 
     {/* 知識 */}
-    <section>
+    <section aria-label="関連する知識">
       <SectionTitle
         action={
-          editing ? null : (
-            <Button asChild size="sm" variant="outline">
-              <Link href={`/knowledge/new?bookId=${book.id}`}>
-                <Plus /> 知識を追加
-              </Link>
-            </Button>
-          )
+          <div className="flex gap-1.5">
+            {/* 既存の知識とつなげる・外すは、その場で保存される（編集中も使える） */}
+            <LinkKnowledgeToBookButton bookId={book.id} linkedIds={book.knowledge.map((x) => x.knowledge.id)} />
+            {/* 新しく作る：別の画面に移るので、入力中の内容が消えないよう編集中は出さない */}
+            {editing ? null : (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/knowledge/new?bookId=${book.id}`}>
+                  <Plus /> 新規
+                </Link>
+              </Button>
+            )}
+          </div>
         }
       >
         <Brain className="size-5 text-primary" /> 関連する知識
@@ -121,16 +127,19 @@ export default async function BookDetailPage({ params, searchParams }: { params:
       {book.knowledge.length ? (
         <ul className="grid gap-2 sm:grid-cols-2">
           {book.knowledge.map(({ knowledge: k }) => (
-            <li key={k.id}>
-              <Link href={`/knowledge/${k.id}`} className="block rounded-xl border bg-card p-3 hover:bg-accent/50">
+            <li key={k.id} className="flex items-start gap-1 rounded-xl border bg-card hover:bg-accent/50">
+              <Link href={`/knowledge/${k.id}`} className="block min-w-0 flex-1 p-3">
                 <p className="font-medium">🧠 {k.title}</p>
                 {k.content ? <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{k.content}</p> : null}
               </Link>
+              <UnlinkBookKnowledgeButton bookId={book.id} knowledgeId={k.id} title={k.title} className="m-1.5 shrink-0" />
             </li>
           ))}
         </ul>
       ) : (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">この本から得た知識・理解をノートとして残しましょう。</p>
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+          この本から得た知識・理解をノートとして残しましょう。「知識とつなげる」で既存の知識に関連付けることもできます。
+        </p>
       )}
     </section>
 
