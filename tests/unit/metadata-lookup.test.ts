@@ -63,4 +63,39 @@ describe("ISBN の書誌の取得", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("タイトル検索：同時に探し始め、優先する方で見つかればすぐ返す。なければ次の結果を使う", async () => {
+    const searcher = (name: string, delay: number, titles: string[]) => {
+      const p = {
+        name,
+        calls: 0,
+        lookupIsbn: async () => null,
+        async search() {
+          p.calls++;
+          await wait(delay);
+          return titles.map((title) => meta({ title, source: name }));
+        },
+      };
+      return p;
+    };
+    // 優先する方（楽天）が見つける：遅い方を待たない
+    const rakuten = searcher("楽天", 50, ["こころ（楽天）"]);
+    const google = searcher("Google", 3000, ["こころ（Google）"]);
+    let t = Date.now();
+    expect((await new BookMetadataService([rakuten, google]).search("こころ")).map((r) => r.title)).toEqual(["こころ（楽天）"]);
+    expect(Date.now() - t).toBeLessThan(1000);
+
+    // 優先する方で見つからない：同時に始めているので、待つのは合計ではなく遅い方だけ
+    const none = searcher("楽天", 300, []);
+    const g2 = searcher("Google", 300, ["坊っちゃん（Google）"]);
+    const svc = new BookMetadataService([none, g2]);
+    t = Date.now();
+    expect((await svc.search("坊っちゃん")).map((r) => r.title)).toEqual(["坊っちゃん（Google）"]);
+    expect(Date.now() - t).toBeLessThan(550);
+
+    // 同じ言葉（全角・半角や大文字・小文字の違いも）は使い回す
+    await svc.search("ＢＯＴＣＨＡＮ");
+    await svc.search("botchan");
+    expect(g2.calls).toBe(2);
+  });
 });
