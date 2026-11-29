@@ -384,6 +384,9 @@ const SLOW_GRACE_MS = 1500;
 /** 同じ ISBN の結果を使い回す時間（スキャンし直し・登録画面の戻る→もう一度など） */
 const LOOKUP_TTL_MS = 30 * 60_000;
 const lookupCache = new Map<string, { at: number; value: BookMetadata }>();
+/** タイトル検索の結果を使い回す時間（検索し直し・本を選んで戻ったときなど） */
+const SEARCH_TTL_MS = 10 * 60_000;
+const searchCache = new Map<string, { at: number; value: BookMetadata[] }>();
 
 export class BookMetadataService {
   constructor(private providers: MetadataProvider[]) {}
@@ -470,14 +473,25 @@ export class BookMetadataService {
       const r = await this.lookupIsbn(parsed.isbn13);
       return r ? [r] : [];
     }
-    for (const p of this.providers) {
-      if (!p.search) continue;
-      try {
-        const r = await p.search(q);
-        if (r.length) return r;
-      } catch (e) {
-        console.warn(`[metadata] ${p.name} search failed:`, (e as Error).message);
-      }
+    const key = q.normalize("NFKC").toLowerCase();
+    const cached = searchCache.get(key);
+    if (cached && Date.now() - cached.at < SEARCH_TTL_MS) return structuredClone(cached.value);
+    // 楽天 → Google Books の優先順は変えずに、同時に探し始める。
+    // 楽天で見つかればすぐ返し、見つからなければ（もう進んでいる）Google Books の結果を待つ
+    const runs = this.providers
+      .filter((p) => p.search)
+      .map((p) =>
+        p.search!(q).catch((e) => {
+          console.warn(`[metadata] ${p.name} search failed:`, (e as Error).message);
+          return [] as BookMetadata[];
+        }),
+      );
+    for (const run of runs) {
+      const r = await run;
+      if (!r.length) continue;
+      if (searchCache.size > 200) searchCache.delete(searchCache.keys().next().value!);
+      searchCache.set(key, { at: Date.now(), value: r });
+      return structuredClone(r);
     }
     return [];
   }
