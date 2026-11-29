@@ -34,6 +34,8 @@ export interface BookMetadata {
 
 export interface MetadataProvider {
   name: string;
+  /** 応答が遅いことがある（国立国会図書館）。ほかで見つかったときは長く待たない */
+  slow?: boolean;
   lookupIsbn(isbn13: string): Promise<BookMetadata | null>;
   search?(query: string): Promise<BookMetadata[]>;
 }
@@ -313,6 +315,7 @@ export async function ndlLookup(isbn13: string, waitMs = 45_000): Promise<BookMe
 
 export const ndlProvider: MetadataProvider = {
   name: "NDL",
+  slow: true,
   // 登録画面の検索を待たせないよう短めに待つ（ページ数などは登録画面で後から補う）
   lookupIsbn: (isbn13) => ndlLookup(isbn13, TIMEOUT_MS),
 };
@@ -376,39 +379,65 @@ export const googleBooksProvider: MetadataProvider = {
   },
 };
 
+/** 国立国会図書館を、ほかのプロバイダで見つかったあとに待つ時間 */
+const SLOW_GRACE_MS = 1500;
+/** 同じ ISBN の結果を使い回す時間（スキャンし直し・登録画面の戻る→もう一度など） */
+const LOOKUP_TTL_MS = 30 * 60_000;
+const lookupCache = new Map<string, { at: number; value: BookMetadata }>();
+
 export class BookMetadataService {
   constructor(private providers: MetadataProvider[]) {}
 
-  /** 各プロバイダの結果をマージし、欠けている項目を補完する */
+  /**
+   * 各プロバイダの結果をマージし、欠けている項目を補完する。
+   * すべてのプロバイダに同時に問い合わせ、優先順（楽天 → openBD → 国立国会図書館 → Google Books）にマージする。
+   * 国立国会図書館は10秒以上かかることがあるので、ほかで見つかったときは少しだけ待つ
+   * （問い合わせは続くので、登録画面の分類・ページ数の補完では、その結果を使える）。
+   */
   async lookupIsbn(isbnInput: string): Promise<BookMetadata | null> {
     const parsed = parseIsbn(isbnInput);
     if (!parsed) return null;
-    let merged: BookMetadata | null = null;
-    for (const p of this.providers) {
-      let r: BookMetadata | null = null;
-      try {
-        r = await p.lookupIsbn(parsed.isbn13);
-      } catch (e) {
+    const cached = lookupCache.get(parsed.isbn13);
+    if (cached && Date.now() - cached.at < LOOKUP_TTL_MS) return structuredClone(cached.value);
+
+    const runs = this.providers.map((p) => ({
+      p,
+      promise: p.lookupIsbn(parsed.isbn13).catch((e) => {
         console.warn(`[metadata] ${p.name} failed:`, (e as Error).message);
-      }
+        return null;
+      }),
+    }));
+    const results = new Map<MetadataProvider, BookMetadata | null>();
+    await Promise.all(runs.filter((r) => !r.p.slow).map(async (r) => results.set(r.p, await r.promise)));
+    const foundElsewhere = [...results.values()].some(Boolean);
+    await Promise.all(
+      runs
+        .filter((r) => r.p.slow)
+        .map(async (r) => results.set(r.p, await (foundElsewhere ? Promise.race([r.promise, sleep(SLOW_GRACE_MS).then(() => null)]) : r.promise))),
+    );
+
+    let merged: BookMetadata | null = null;
+    for (const { p } of runs) {
+      const r = results.get(p);
       if (!r) continue;
       if (!merged) {
         merged = { ...r };
-      } else {
-        for (const [k, v] of Object.entries(r) as [keyof BookMetadata, unknown][]) {
-          const cur = merged[k];
-          if ((cur === null || cur === undefined || cur === "" || (Array.isArray(cur) && cur.length === 0)) && v) {
-            (merged as unknown as Record<string, unknown>)[k] = v;
-          }
+        continue;
+      }
+      for (const [k, v] of Object.entries(r) as [keyof BookMetadata, unknown][]) {
+        const cur = merged[k];
+        if ((cur === null || cur === undefined || cur === "" || (Array.isArray(cur) && cur.length === 0)) && v) {
+          (merged as unknown as Record<string, unknown>)[k] = v;
         }
       }
-      if (merged.title && merged.authors.length && merged.pageCount && merged.coverImage && merged.description) break;
     }
     if (!merged) return null;
     merged.isbn13 = parsed.isbn13;
     merged.isbn10 = merged.isbn10 ?? parsed.isbn10;
     if (!merged.coverImage) merged.coverImage = await this.findCover(parsed.isbn13, merged.title, true, merged.authors);
-    return merged;
+    if (lookupCache.size > 300) lookupCache.delete(lookupCache.keys().next().value!);
+    lookupCache.set(parsed.isbn13, { at: Date.now(), value: merged });
+    return structuredClone(merged);
   }
 
   /**
@@ -428,9 +457,9 @@ export class BookMetadataService {
         }
       }
     }
-    const ndl = await ndlThumbnail(isbn13);
-    if (ndl) return ndl;
-    return title ? googleCoverByTitle(title, isbn13, authors) : null;
+    // 国立国会図書館のサムネイルを優先。Google Books のタイトル検索も同時に始めておく
+    const [ndl, google] = [ndlThumbnail(isbn13), title ? googleCoverByTitle(title, isbn13, authors) : Promise.resolve(null)];
+    return (await ndl) ?? (await google);
   }
 
   async search(query: string): Promise<BookMetadata[]> {
