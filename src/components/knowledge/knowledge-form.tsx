@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { SlotPortal } from "@/components/ui/slot-portal";
 import { toast } from "sonner";
 import { Loader2, Plus, X, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,10 @@ export function KnowledgeForm({
   initial,
   categories = [],
   aiProposal = false,
+  submitSlotId,
 }: {
+  /** 指定すると、保存ボタンをこの id の要素の中に出す（知識の画面の中で編集するとき：画面の一番下） */
+  submitSlotId?: string;
   id?: string;
   initial: KnowledgeFormValues;
   categories?: string[];
@@ -54,10 +58,19 @@ export function KnowledgeForm({
       const res = id ? await updateKnowledgeAction(id, payload) : await createKnowledgeAction(payload);
       if (!res.ok) return void toast.error(res.error);
       toast.success(id ? "知識ノートを更新しました" : "知識ノートを保存しました");
-      router.push(`/knowledge/${res.data.id}`);
+      // 編集は知識の画面の中で行うので、同じ画面の表示に戻す（戻るで編集中に戻らないよう replace）
+      if (id) router.replace(`/knowledge/${id}`, { scroll: false });
+      else router.push(`/knowledge/${res.data.id}`);
       router.refresh();
     });
   }
+
+  const submitButton = (
+    <Button size="lg" className="w-full" onClick={save} disabled={pending}>
+      {pending ? <Loader2 className="animate-spin" /> : null}
+      {id ? "更新する" : "保存する"}
+    </Button>
+  );
 
   return (
     <div className="space-y-5">
@@ -132,12 +145,13 @@ export function KnowledgeForm({
         <Plus /> 関連するフレーズを紐付ける
       </Button>
 
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:px-0">
-        <Button size="lg" className="w-full" onClick={save} disabled={pending}>
-          {pending ? <Loader2 className="animate-spin" /> : null}
-          {id ? "更新する" : "保存する"}
-        </Button>
-      </div>
+      {submitSlotId ? (
+        <SlotPortal slotId={submitSlotId}>{submitButton}</SlotPortal>
+      ) : (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:px-0">
+          {submitButton}
+        </div>
+      )}
 
       <BookPickerSheet
         open={bookOpen}

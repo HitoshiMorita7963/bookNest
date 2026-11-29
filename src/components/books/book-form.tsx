@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { SlotPortal } from "@/components/ui/slot-portal";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -67,7 +68,10 @@ export function BookForm({
   submitLabel = "保存する",
   compact = false,
   classifyFrom,
+  submitSlotId,
 }: {
+  /** 指定すると、保存ボタンをこの id の要素の中に出す（本の画面の中で編集するとき：画面の一番下） */
+  submitSlotId?: string;
   bookId?: string;
   defaultValues?: Partial<BookFormValues>;
   submitLabel?: string;
@@ -77,6 +81,7 @@ export function BookForm({
   classifyFrom?: ClassifyInput & { authors?: string[]; isbn13?: string | null; volume?: string | null; pageCount?: number | null };
 }) {
   const router = useRouter();
+  const formId = useId();
   const [pending, startTransition] = useTransition();
   const [uploading, setUploading] = useState(false);
   const [showMore, setShowMore] = useState(!compact);
@@ -163,13 +168,23 @@ export function BookForm({
         return;
       }
       toast.success(bookId ? "保存しました" : `『${v.title}』を登録しました`);
-      router.push(`/books/${res.data.id}`);
+      // 編集は本の画面の中で行うので、同じ画面の表示に戻す（戻るで編集中に戻らないよう replace）
+      if (bookId) router.replace(`/books/${bookId}`, { scroll: false });
+      else router.push(`/books/${res.data.id}`);
       router.refresh();
     });
   });
 
+  // 置き場所がフォームの外でも送信できるよう、form 属性でこのフォームを指す
+  const submitButton = (
+    <Button type="submit" form={formId} size="lg" className="w-full" disabled={pending || uploading}>
+      {pending ? <Loader2 className="animate-spin" /> : null}
+      {submitLabel}
+    </Button>
+  );
+
   return (
-    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+    <form id={formId} onSubmit={onSubmit} className="space-y-5" noValidate>
       <div className="flex gap-4">
         <div className="w-28 shrink-0 space-y-2 sm:w-32">
           <BookCover src={cover || null} title={title || "表紙"} size="sm" />
@@ -289,12 +304,13 @@ export function BookForm({
         </p>
       ) : null}
 
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0">
-        <Button type="submit" size="lg" className="w-full" disabled={pending || uploading}>
-          {pending ? <Loader2 className="animate-spin" /> : null}
-          {submitLabel}
-        </Button>
-      </div>
+      {submitSlotId ? (
+        <SlotPortal slotId={submitSlotId}>{submitButton}</SlotPortal>
+      ) : (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0">
+          {submitButton}
+        </div>
+      )}
     </form>
   );
 }

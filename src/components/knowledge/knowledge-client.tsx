@@ -25,7 +25,7 @@ export function KnowledgeMenu({ id, title }: { id: string; title: string }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
-            <Link href={`/knowledge/${id}/edit`}>
+            <Link href={`/knowledge/${id}?edit=1`}>
               <Pencil /> 編集
             </Link>
           </DropdownMenuItem>

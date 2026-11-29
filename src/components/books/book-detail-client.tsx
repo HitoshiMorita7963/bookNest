@@ -55,7 +55,7 @@ export function BookMenu({ bookId, title, shelfIds }: { bookId: string; title: s
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
-            <Link href={`/books/${bookId}/edit`}>
+            <Link href={`/books/${bookId}?edit=1`}>
               <Pencil /> 編集
             </Link>
           </DropdownMenuItem>
