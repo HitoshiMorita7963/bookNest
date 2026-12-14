@@ -1,4 +1,6 @@
 import "server-only";
+import { parsePlan } from "@/lib/plan";
+import { planToText } from "@/server/services/plan";
 /**
  * AI 執筆アシスト：執筆画面で、続きの案と、選んだ文の書き直し案を出す。
  * 案は本文に直接書き込まず返すだけで、ユーザーが「挿入」したものだけが本文になる。
@@ -29,9 +31,10 @@ const MAX_CHARACTERS = 20;
 
 export interface WriterContext {
   project: { title: string; logline: string | null; synopsis: string | null; genre: string | null; theme: string | null };
-  chapter: { title: string; summary: string | null };
-  scene: { title: string; summary: string | null };
-  characters: { name: string; role: string | null; personality: string | null; speechStyle: string | null; goal: string | null }[];
+  /** plan：5W1H と人物の感情の流れ（文章にしたもの） */
+  chapter: { title: string; summary: string | null; plan?: string };
+  scene: { title: string; summary: string | null; plan?: string };
+  characters: { id?: string; name: string; role: string | null; personality: string | null; speechStyle: string | null; goal: string | null }[];
   prevSceneTail: string | null;
 }
 
@@ -42,11 +45,13 @@ export async function writerContext(db: Db, sceneId: string): Promise<WriterCont
       id: true,
       title: true,
       summary: true,
+      plan: true,
       chapter: {
         select: {
           id: true,
           title: true,
           summary: true,
+          plan: true,
           project: {
             select: {
               id: true,
@@ -55,7 +60,7 @@ export async function writerContext(db: Db, sceneId: string): Promise<WriterCont
               synopsis: true,
               genre: true,
               theme: true,
-              characters: { orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: MAX_CHARACTERS, select: { name: true, role: true, personality: true, speechStyle: true, goal: true } },
+              characters: { orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: MAX_CHARACTERS, select: { id: true, name: true, role: true, personality: true, speechStyle: true, goal: true } },
             },
           },
         },
@@ -75,8 +80,8 @@ export async function writerContext(db: Db, sceneId: string): Promise<WriterCont
   const prev = i > 0 ? flat[i - 1].content?.trimEnd() : null;
   return {
     project: { title: p.title, logline: p.logline, synopsis: p.synopsis, genre: p.genre, theme: p.theme },
-    chapter: { title: s.chapter.title, summary: s.chapter.summary },
-    scene: { title: s.title, summary: s.summary },
+    chapter: { title: s.chapter.title, summary: s.chapter.summary, plan: planToText(parsePlan(s.chapter.plan), p.characters) },
+    scene: { title: s.title, summary: s.summary, plan: planToText(parsePlan(s.plan), p.characters) },
     characters: p.characters,
     prevSceneTail: prev ? prev.slice(-PREV_SCENE_CHARS) : null,
   };
@@ -97,8 +102,10 @@ export function describeContext(ctx: WriterContext): string {
     line("テーマ", ctx.project.theme) +
     `章：${ctx.chapter.title}\n` +
     line("章の概要", ctx.chapter.summary) +
+    (ctx.chapter.plan ? `章のプロット：\n${ctx.chapter.plan}\n` : "") +
     `シーン：${ctx.scene.title}\n` +
     line("シーンの概要", ctx.scene.summary) +
+    (ctx.scene.plan ? `シーンのプロット（5W1H・人物の感情の流れ。これに沿って書く）：\n${ctx.scene.plan}\n` : "") +
     (chars ? `登場人物：\n${chars}\n` : "") +
     (ctx.prevSceneTail ? `\n--- 前のシーンの終わり ---\n${ctx.prevSceneTail}\n--- ここまで ---\n` : "")
   );

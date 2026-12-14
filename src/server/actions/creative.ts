@@ -7,6 +7,8 @@ import type { ChapterInput, CharacterInput, CreativeNoteInput, LinkInput, PlotIn
 import * as creative from "@/server/services/creative";
 import * as novels from "@/server/services/novels";
 import * as writing from "@/server/services/writing";
+import * as plan from "@/server/services/plan";
+import type { PlanInput } from "@/lib/plan";
 import { syncSheetLater } from "@/server/sheets-sync";
 
 function done<T>(data: T): ActionResult<T> {
@@ -143,6 +145,20 @@ export async function saveSceneContentAction(id: string, content: string, baseUp
     return toUserError(e);
   }
 }
+/**
+ * 章・シーンのプロット（5W1H と人物の感情）の自動保存。
+ * ここでは画面を更新しない（入力中に画面が更新されると、保存前の入力が消えることがあるため）。
+ * ほかの画面の表示は、編集画面を離れるときに PlanEditor が更新する。
+ */
+export async function savePlanAction(target: plan.PlanTarget, input: { summary?: string | null; plan: PlanInput }): Promise<ActionResult<{ updatedAt: string }>> {
+  try {
+    const r = await plan.savePlan(prisma, target, input);
+    return { ok: true, data: { updatedAt: r.updatedAt } };
+  } catch (e) {
+    return toUserError(e);
+  }
+}
+
 export async function setSceneStatusAction(id: string, status: string) {
   return run(async () => {
     const s = await writing.setSceneStatus(prisma, id, status);
