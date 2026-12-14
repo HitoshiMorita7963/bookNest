@@ -1,26 +1,64 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { cn } from "@/lib/utils";
 import { EmptyState, SectionTitle } from "@/components/books/bits";
 import { ChapterSheetButton, DeleteItemButton, MoveButtons, PlotSheetButton } from "@/components/creative/project-forms";
 import { PlanBoard } from "@/components/creative/plan-board";
+import { SceneMap } from "@/components/creative/scene-map";
 import { planBoard } from "@/server/services/plan";
+import { sceneMap } from "@/server/services/scene-map";
 import { SceneStatusBadge } from "@/components/creative/bits";
 
 export const metadata = { title: "プロット" };
 
-export default async function PlotsPage({ params }: { params: Promise<{ id: string }> }) {
+/**
+ * プロットタブ
+ * - マップ：シーンを本文の順番（一本の糸）に並べ、伏線・回想などのつながりを線でつなぐ
+ * - 5W1H：章・シーンごとに 5W1H と人物の感情の流れを書く（open のシーンを開いておく）
+ * - 全体の流れ：起承転結などの大きな流れ（これまでのプロット項目）
+ */
+export default async function PlotsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; open?: string }> }) {
   const { id } = await params;
-  const [plots, board] = await Promise.all([prisma.plot.findMany({ where: { projectId: id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }), planBoard(prisma, id)]);
+  const sp = await searchParams;
+  const view = sp.view === "list" || sp.open ? "list" : "map";
+  const [plots, board, map] = await Promise.all([
+    prisma.plot.findMany({ where: { projectId: id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
+    view === "list" ? planBoard(prisma, id) : null,
+    view === "map" ? sceneMap(prisma, id) : null,
+  ]);
+  const base = `/creative/projects/${id}/plots`;
+  const hasChapters = view === "list" ? board!.chapters.length > 0 : map!.chapters.length > 0;
   return (
     <div className="space-y-8">
-    <section aria-label="章・シーンのプロット">
-      <SectionTitle action={<ChapterSheetButton projectId={id} />}>📋 章・シーンのプロット</SectionTitle>
-      <p className="mb-3 text-sm text-muted-foreground">章・シーンごとに、何を・誰が・いつ・どこで・なぜ・どのように と、人物の感情の流れを書きます。「書く」で開いて入力すると自動で保存されます。</p>
-      {board.chapters.length === 0 ? (
-        <EmptyState icon="📖" title="まだ章がありません" description="「章」から章を追加すると、章・シーンごとのプロットを書けます。" />
-      ) : (
-        <PlanBoard chapters={board.chapters} />
-      )}
-    </section>
+      <section aria-label="章・シーンのプロット">
+        <SectionTitle action={<ChapterSheetButton projectId={id} />}>📋 章・シーンのプロット</SectionTitle>
+        <nav className="mb-3 flex w-fit rounded-full border bg-card p-0.5 text-sm" aria-label="プロットの表示">
+          {(
+            [
+              ["map", "🗺 マップ", base],
+              ["list", "📝 5W1H・感情", `${base}?view=list`],
+            ] as const
+          ).map(([v, label, href]) => (
+            <Link key={v} href={href} aria-current={view === v ? "page" : undefined} className={cn("rounded-full px-4 py-1.5", view === v ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-accent")}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {!hasChapters ? (
+          <EmptyState icon="📖" title="まだ章がありません" description="「章」から章を追加し、シーンを並べると、プロットを書いたりシーン同士をつなげたりできます。" />
+        ) : view === "map" ? (
+          map!.nodes.length ? (
+            <SceneMap projectId={id} nodes={map!.nodes} links={map!.links} />
+          ) : (
+            <EmptyState icon="🎬" title="まだシーンがありません" description="「5W1H・感情」か「本文」タブから、章にシーンを追加しましょう。" />
+          )
+        ) : (
+          <>
+            <p className="mb-3 text-sm text-muted-foreground">章・シーンごとに、何を・誰が・いつ・どこで・なぜ・どのように と、人物の感情の流れを書きます。「書く」で開いて入力すると自動で保存されます。</p>
+            <PlanBoard chapters={board!.chapters} openId={sp.open} />
+          </>
+        )}
+      </section>
     <section aria-label="全体の流れ">
       <SectionTitle action={<PlotSheetButton projectId={id} />}>🧭 全体の流れ</SectionTitle>
       {plots.length === 0 ? (
@@ -49,7 +87,7 @@ export default async function PlotsPage({ params }: { params: Promise<{ id: stri
           ))}
         </ol>
       )}
-    </section>
+      </section>
     </div>
   );
 }

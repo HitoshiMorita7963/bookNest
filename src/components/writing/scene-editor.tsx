@@ -4,7 +4,9 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles } from "lucide-react";
+import { PlanSummary } from "@/components/creative/plan-board";
+import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/form-controls";
 import { ManuscriptBody } from "@/components/manuscript/manuscript-body";
@@ -27,6 +29,8 @@ export interface SceneEditorProps {
   prev: Neighbor | null;
   next: Neighbor | null;
   ai: AiInfo;
+  /** このシーンのプロット（5W1H・感情）。書きながら見られるようにする */
+  plot?: { summary: string; plan: Plan; characters: { id: string; name: string }[] };
 }
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -98,7 +102,8 @@ const TOOLS: { label: string; title: string; run: (el: HTMLTextAreaElement) => v
   { label: "――", title: "ダッシュ2つ", run: (el) => wrapSelection(el, "――") },
 ];
 
-export function SceneEditor({ scene, chapter, project, prev, next, ai }: SceneEditorProps) {
+export function SceneEditor({ scene, chapter, project, prev, next, ai, plot }: SceneEditorProps) {
+  const [showPlot, setShowPlot] = useState(false);
   const router = useRouter();
   const [content, setContent] = useState(scene.content);
   const [status, setStatus] = useState(scene.status);
@@ -262,7 +267,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai }: SceneEd
   }
 
   const top = `/creative/projects/${project.id}`;
-  // 戻り先は目次のある「章・シーン」タブ
+  // 戻り先は目次のある「本文」タブ
   const toc = `${top}/chapters`;
   const diff = chars - startChars;
 
@@ -288,6 +293,11 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai }: SceneEd
               </option>
             ))}
           </NativeSelect>
+          {plot ? (
+            <Button variant={showPlot ? "secondary" : "ghost"} size="icon-sm" aria-label="このシーンのプロット" aria-expanded={showPlot} onClick={() => setShowPlot((v) => !v)}>
+              <ClipboardList />
+            </Button>
+          ) : null}
           <Button variant="ghost" size="icon-sm" aria-label="シーンの設定・参考資料" onClick={() => go(`${top}/scenes/${scene.id}`)}>
             <Settings2 />
           </Button>
@@ -339,6 +349,20 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai }: SceneEd
           )}
         </div>
       </header>
+
+      {plot && showPlot ? (
+        <section aria-label="このシーンのプロット" className="max-h-[40dvh] shrink-0 overflow-y-auto border-b bg-card px-4 py-3">
+          <div className="mx-auto max-w-3xl">
+            <div className="flex items-center gap-2">
+              <p className="flex-1 text-sm font-semibold">📋 このシーンのプロット</p>
+              <button type="button" className="text-sm text-primary hover:underline" onClick={() => go(`${top}/plots?view=list&open=${scene.id}`)}>
+                プロットを編集
+              </button>
+            </div>
+            <PlanSummary summary={plot.summary} plan={plot.plan} characters={plot.characters} />
+          </div>
+        </section>
+      ) : null}
 
       {draft ? (
         <div className="shrink-0 border-b bg-amber-50 px-4 py-2 text-sm dark:bg-amber-950/40" role="status">

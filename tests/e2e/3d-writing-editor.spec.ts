@@ -19,9 +19,9 @@ test("執筆画面：目次からシーンを書き、自動保存して、続�
   await expect(page).toHaveURL(/\/creative\/projects\/c[a-z0-9]+$/);
   const top = page.url();
 
-  // 概要は入口。目次は出さず、「章・シーン」のカードから目次へ移る
+  // 概要は入口。目次は出さず、「本文」のカードから目次へ移る
   await expect(toc(page)).toHaveCount(0);
-  await page.getByRole("region", { name: "執筆" }).getByRole("link", { name: /章・シーン/ }).click();
+  await page.getByRole("region", { name: "執筆" }).getByRole("link", { name: /本文/ }).click();
   await expect(page).toHaveURL(`${top}/chapters`);
 
   // 章を作り、章の「＋ シーン」から追加すると執筆画面が開く

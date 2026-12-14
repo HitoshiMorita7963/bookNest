@@ -31,7 +31,7 @@ test("プロットタブで章・シーンの 5W1H と人物の感情を書く�
   }
 
   // プロットタブから章とシーンを追加できる
-  await page.goto(`${top}/plots`);
+  await page.goto(`${top}/plots?view=list`);
   const board = page.getByRole("region", { name: "章・シーンのプロット" });
   await board.getByRole("button", { name: "章", exact: true }).click();
   await submitSheet(page, { "章タイトル *": "第1章" });
@@ -40,7 +40,7 @@ test("プロットタブで章・シーンの 5W1H と人物の感情を書く�
     await submitSheet(page, { "シーン名 *": name });
     await expect(board.getByRole("heading", { name })).toBeVisible();
   }
-  await expect(page).toHaveURL(`${top}/plots`);
+  await expect(page).toHaveURL(`${top}/plots?view=list`);
 
   const plot = await openPlan(page, "嵐の夜");
   await plot.getByLabel("何を（出来事）").fill("ハルが灯台に登る");
@@ -89,4 +89,64 @@ test("プロットタブで章・シーンの 5W1H と人物の感情を書く�
   await expect(next.getByRole("group", { name: "ハルの段階1" })).toContainText("決意");
   await expect(next.getByRole("group", { name: "ハルの段階1" })).toContainText("ひそかな高揚");
   await saved(page);
+});
+
+test("プロットのマップ：シーン同士をつなげ、プロットと本文を行き来できる", async ({ page }) => {
+  await page.goto("/creative/projects/new");
+  await page.getByLabel("作品タイトル *").fill("糸の物語");
+  await page.getByRole("button", { name: "作品を作る" }).click();
+  await expect(page).toHaveURL(/\/creative\/projects\/c[a-z0-9]+$/);
+  const top = page.url();
+
+  // タブの名前は「本文」
+  await expect(page.getByRole("navigation", { name: "作品のメニュー" }).getByRole("link", { name: "📖 本文" })).toBeVisible();
+
+  await page.goto(`${top}/plots?view=list`);
+  const board = page.getByRole("region", { name: "章・シーンのプロット" });
+  await board.getByRole("button", { name: "章", exact: true }).click();
+  await submitSheet(page, { "章タイトル *": "第1章" });
+  for (const name of ["鍵を拾う", "嵐", "扉が開く"]) {
+    await board.getByRole("button", { name: "シーン", exact: true }).click();
+    await submitSheet(page, { "シーン名 *": name });
+    await expect(board.getByRole("heading", { name })).toBeVisible();
+  }
+
+  // マップ：本文の順番に並ぶ。シーンを選んで、離れたシーンとつなげる
+  await board.getByRole("link", { name: "🗺 マップ" }).click();
+  await expect(page).toHaveURL(`${top}/plots?view=list`);
+  const map = page.getByRole("img", { name: "シーンのつながりのマップ" });
+  await expect(map.getByRole("button", { name: "3. 扉が開く" })).toBeVisible();
+  await map.getByRole("button", { name: "1. 鍵を拾う" }).click();
+  const panel = page.getByRole("region", { name: "「鍵を拾う」のつながり" });
+  await panel.getByRole("button", { name: "ほかのシーンとつなげる" }).click();
+  await panel.getByLabel("つなげる先（マップでタップしても選べます）").selectOption({ label: "3. 扉が開く（第1章）" });
+  await panel.getByRole("radio", { name: "伏線 → 回収" }).click();
+  await panel.getByLabel("つながりのメモ").fill("古い鍵");
+  await panel.getByRole("button", { name: "つなげる", exact: true }).click();
+  await expect(page.getByText("シーンをつなげました")).toBeVisible();
+  await expect(panel.getByRole("listitem")).toContainText("3. 扉が開く");
+  await expect(panel.getByRole("listitem")).toContainText("伏線 → 回収：古い鍵");
+
+  // 開き直しても残っている。つなげた先のシーンからも見える
+  await page.reload();
+  await map.getByRole("button", { name: "3. 扉が開く" }).click();
+  const panel3 = page.getByRole("region", { name: "「扉が開く」のつながり" });
+  await expect(panel3.getByRole("listitem")).toContainText("1. 鍵を拾う");
+
+  // プロットへ：そのシーンが開いた状態で表示される
+  await panel3.getByRole("link", { name: "プロットを書く" }).click();
+  await expect(page).toHaveURL(/view=list&open=/);
+  await expect(page.getByRole("region", { name: "「扉が開く」のプロット" })).toBeVisible();
+
+  // 本文へ → 執筆画面からこのシーンのプロットを見られる
+  await page.getByRole("link", { name: "本文を書く" }).last().click();
+  await expect(page).toHaveURL(/\/write\/c[a-z0-9]+$/);
+  await page.getByRole("button", { name: "このシーンのプロット" }).click();
+  await expect(page.getByRole("region", { name: "このシーンのプロット" })).toBeVisible();
+
+  // 外す
+  await page.goto(`${top}/plots`);
+  await map.getByRole("button", { name: "1. 鍵を拾う" }).click();
+  await panel.getByRole("button", { name: "「扉が開く」とのつながりを外す" }).click();
+  await expect(panel.getByRole("listitem")).toHaveCount(0);
 });

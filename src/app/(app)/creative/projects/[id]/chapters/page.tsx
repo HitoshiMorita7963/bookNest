@@ -7,7 +7,7 @@ import { ChapterSheetButton } from "@/components/creative/project-forms";
 import { ProjectToc, ResumeCard } from "@/components/writing/project-toc";
 import { Button } from "@/components/ui/button";
 
-export const metadata = { title: "章・シーン" };
+export const metadata = { title: "本文" };
 
 export default async function ChaptersPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,7 +30,7 @@ export default async function ChaptersPage({ params }: { params: Promise<{ id: s
             </div>
           }
         >
-          📖 章・シーン{" "}
+          📖 本文{" "}
           <span className="text-sm font-normal text-muted-foreground">
             {toc.totalChars.toLocaleString()}字
           </span>

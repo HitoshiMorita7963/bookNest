@@ -35,7 +35,7 @@ test("テスト5：作品 → 人物 → 章 → シーン", async ({ page }) =>
   await expect(page.getByRole("link", { name: /ハル/ })).toBeVisible();
 
   // 章
-  await tab(page, "📖 章・シーン").click();
+  await tab(page, "📖 本文").click();
   await page.getByRole("button", { name: "章" }).click();
   await fillSheetAndSubmit(page, { "章タイトル *": "第3章　再会" });
   await page.getByRole("link", { name: /第3章.再会/ }).click();
