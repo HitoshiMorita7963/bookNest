@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** 章・シーンのプロット：5W1H と人物の感情の流れ（1つの段階に複数の感情・変化をいくつでも）。入力すると自動で保存される */
+
+async function submitSheet(page: Page, fields: Record<string, string>) {
+  const dialog = page.getByRole("dialog");
+  for (const [label, value] of Object.entries(fields)) await dialog.getByLabel(label, { exact: true }).fill(value);
+  await dialog.getByRole("button", { name: "追加する" }).click();
+  await expect(dialog).toHaveCount(0);
+}
+/** 入力できる状態になるまで待つ（読み込み直後の入力は画面に反映されないことがある） */
+const ready = (page: Page) => expect(page.locator('section[aria-label="プロット"][data-ready]')).toBeVisible();
+const saved = (page: Page) => expect(page.getByRole("status", { name: "プロット：保存済み" })).toBeVisible();
+
+test("シーンの 5W1H と人物の感情を書くと自動で保存され、次のシーンに感情が引き継がれる", async ({ page }) => {
+  await page.goto("/creative/projects/new");
+  await page.getByLabel("作品タイトル *").fill("嵐の灯台");
+  await page.getByRole("button", { name: "作品を作る" }).click();
+  await expect(page).toHaveURL(/\/creative\/projects\/c[a-z0-9]+$/);
+  const top = page.url();
+
+  await page.goto(`${top}/characters`);
+  await page.getByRole("button", { name: "人物" }).click();
+  await submitSheet(page, { "名前 *": "ハル" });
+  await page.getByRole("button", { name: "人物" }).click();
+  await submitSheet(page, { "名前 *": "ミオ" });
+
+  await page.goto(`${top}/chapters`);
+  await page.getByRole("button", { name: "章", exact: true }).click();
+  await submitSheet(page, { "章タイトル *": "第1章" });
+  await page.getByRole("link", { name: /第1章/ }).first().click();
+  await expect(page).toHaveURL(/\/chapters\/c[a-z0-9]+$/);
+  const chapter = page.url();
+  // 章にもプロット欄がある
+  await expect(page.getByRole("region", { name: "プロット" })).toBeVisible();
+  for (const name of ["嵐の夜", "翌朝"]) {
+    await page.goto(chapter);
+    await page.getByRole("button", { name: "シーン", exact: true }).click();
+    await submitSheet(page, { "シーン名 *": name });
+  }
+
+  await page.goto(chapter);
+  await page.getByRole("link", { name: /嵐の夜/ }).click();
+  await expect(page.getByRole("heading", { name: "🎬 嵐の夜" })).toBeVisible();
+  const plot = page.getByRole("region", { name: "プロット" });
+  await ready(page);
+  await plot.getByLabel("何を（出来事）").fill("ハルが灯台に登る");
+  await plot.getByRole("group", { name: "いつの候補" }).getByRole("button", { name: "夜", exact: true }).click();
+  await expect(plot.getByRole("textbox", { name: "いつ" })).toHaveValue("夜");
+  await plot.getByLabel("どこで", { exact: true }).fill("岬の灯台");
+  await plot.getByLabel("なぜ（目的・動機）").fill("父との約束");
+  await plot.getByLabel("どのように（手段・展開）").fill("手回しの発電機");
+
+  // 誰が：人物をタップすると、その人物の感情の欄が出る
+  await plot.getByRole("button", { name: "ハル", exact: true }).click();
+  const hal = plot.getByRole("group", { name: "ハルの感情" });
+  const beat1 = hal.getByRole("group", { name: "ハルの段階1" });
+  await beat1.getByRole("button", { name: "ハルの段階1の感情を選ぶ" }).click();
+  await beat1.getByRole("button", { name: "不安", exact: true }).click();
+  await beat1.getByRole("button", { name: "焦り", exact: true }).click();
+  // 変化を追加：2つめの段階。一覧にない感情も入力できる
+  await hal.getByRole("button", { name: "変化を追加" }).click();
+  const beat2 = hal.getByRole("group", { name: "ハルの段階2" });
+  await beat2.getByRole("button", { name: "ハルの段階2の感情を選ぶ" }).click();
+  await beat2.getByRole("button", { name: "決意", exact: true }).click();
+  await hal.getByLabel("ハルの段階2にほかの感情を追加").fill("ひそかな高揚");
+  await hal.getByLabel("ハルの段階2にほかの感情を追加").press("Enter");
+  await hal.getByLabel("ハルの段階2のきっかけ・様子").fill("灯りが消えたのを見て");
+  await saved(page);
+
+  // 開き直しても残っている
+  await page.reload();
+  await ready(page);
+  await expect(plot.getByLabel("どこで", { exact: true })).toHaveValue("岬の灯台");
+  await expect(plot.getByRole("button", { name: "ハル", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(hal.getByRole("group", { name: "ハルの段階2" })).toContainText("ひそかな高揚");
+  await expect(hal.getByLabel("ハルの段階2のきっかけ・様子")).toHaveValue("灯りが消えたのを見て");
+
+  // 次のシーン：ハルを選ぶと、前のシーンの終わりの感情から始まる。場所は候補に出る
+  await page.goto(chapter);
+  await page.getByRole("link", { name: /翌朝/ }).click();
+  await expect(page.getByRole("heading", { name: "🎬 翌朝" })).toBeVisible();
+  await ready(page);
+  await expect(plot.getByRole("group", { name: "どこでの候補" }).getByRole("button", { name: "岬の灯台" })).toBeVisible();
+  await plot.getByRole("button", { name: "ハル", exact: true }).click();
+  await expect(plot.getByRole("group", { name: "ハルの段階1" })).toContainText("決意");
+  await expect(plot.getByRole("group", { name: "ハルの段階1" })).toContainText("ひそかな高揚");
+  await saved(page);
+});

@@ -509,6 +509,8 @@ model Chapter {
   projectId String
   title     String
   summary   String?
+  // 5W1H と人物の感情（JSON。lib/plan.ts の planSchema）。「何を」は summary
+  plan      String?
   position  Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -526,6 +528,8 @@ model Scene {
   title     String
   summary   String?
   content   String? // 本文の下書き（将来の本文エディタ用）
+  // 5W1H と人物の感情（JSON。lib/plan.ts の planSchema）。「何を」は summary
+  plan      String?
   position  Int      @default(0)
   // IDEA | OUTLINE | DRAFT | REVISED | COMPLETED
   status    String   @default("IDEA")

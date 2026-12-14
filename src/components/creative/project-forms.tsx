@@ -175,7 +175,7 @@ export function PlotSheetButton({ projectId, plot }: { projectId: string; plot?:
 
 const CHAPTER_FIELDS: FieldDef[] = [
   { name: "title", label: "章タイトル", required: true, placeholder: "第1章　出会い" },
-  { name: "summary", label: "概要", type: "textarea", rows: 4 },
+  { name: "summary", label: "何を（出来事）", type: "textarea", rows: 4 },
 ];
 export function ChapterSheetButton({ projectId, chapter }: { projectId: string; chapter?: Values & { id: string } }) {
   return (
@@ -194,7 +194,7 @@ export function ChapterSheetButton({ projectId, chapter }: { projectId: string; 
 const SCENE_FIELDS: FieldDef[] = [
   { name: "title", label: "シーン名", required: true, placeholder: "灯台での再会 など" },
   { name: "status", label: "状態", type: "select", options: STATUS_OPTIONS },
-  { name: "summary", label: "概要", type: "textarea", rows: 4 },
+  { name: "summary", label: "何を（出来事）", type: "textarea", rows: 4 },
 ];
 /** シーンの名前・状態・概要の追加と編集（本文は執筆画面で書く）。追加したら執筆画面を開く */
 export function SceneSheetButton({ chapterId, scene, projectId, quiet }: { chapterId: string; scene?: Values & { id: string }; projectId?: string; quiet?: boolean }) {
