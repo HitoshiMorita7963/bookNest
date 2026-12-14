@@ -9,7 +9,7 @@ import Link from "next/link";
 import { ChevronDown, ChevronUp, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SceneStatusBadge } from "@/components/creative/bits";
-import { SceneSheetButton } from "@/components/creative/project-forms";
+import { ChapterSheetButton, DeleteItemButton, SceneSheetButton } from "@/components/creative/project-forms";
 import { PlanEditor } from "@/components/creative/plan-editor";
 import { cn } from "@/lib/utils";
 import type { Plan } from "@/lib/plan";
@@ -21,12 +21,12 @@ export function PlanBoard({ chapters, openId }: { chapters: PlanBoardChapter[]; 
     <ol className="space-y-4" aria-label="章・シーンのプロット">
       {chapters.map((c) => (
         <li key={c.id} className="rounded-2xl border bg-card p-3">
-          <PlanCard item={c} initiallyOpen={c.id === openId} />
+          <PlanCard key={`${c.title}\n${c.summary}`} item={c} chapterId={c.id} initiallyOpen={c.id === openId} />
           {c.scenes.length ? (
             <ol className="mt-3 space-y-2 border-l-2 border-primary/20 pl-3">
               {c.scenes.map((s, si) => (
                 <li key={s.id} className="rounded-xl border bg-background p-2.5">
-                  <PlanCard item={s} label={String(si + 1)} initiallyOpen={s.id === openId} />
+                  <PlanCard key={`${s.title}\n${s.status}\n${s.summary}`} item={s} chapterId={c.id} label={String(si + 1)} initiallyOpen={s.id === openId} />
                 </li>
               ))}
             </ol>
@@ -40,7 +40,7 @@ export function PlanBoard({ chapters, openId }: { chapters: PlanBoardChapter[]; 
   );
 }
 
-function PlanCard({ item, label, initiallyOpen }: { item: PlanBoardItem; label?: string; initiallyOpen?: boolean }) {
+function PlanCard({ item, chapterId, label, initiallyOpen }: { item: PlanBoardItem; chapterId: string; label?: string; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(!!initiallyOpen);
   const self = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -58,6 +58,15 @@ function PlanCard({ item, label, initiallyOpen }: { item: PlanBoardItem; label?:
             {item.status ? <SceneStatusBadge status={item.status} /> : null}
           </div>
         </div>
+        {/* 名前・状態の編集と削除（「何を」は入力中の内容を渡す） */}
+        <div className="flex shrink-0" role="group" aria-label={`「${item.title}」の操作`}>
+          {isChapter ? (
+            <ChapterSheetButton projectId={item.context.projectId} chapter={{ id: item.id, title: item.title, summary: value.summary }} />
+          ) : (
+            <SceneSheetButton chapterId={chapterId} scene={{ id: item.id, title: item.title, status: item.status ?? "IDEA", summary: value.summary }} />
+          )}
+          <DeleteItemButton kind={isChapter ? "chapter" : "scene"} id={item.id} label={isChapter ? `章「${item.title}」` : `シーン「${item.title}」`} />
+        </div>
         <Button
           type="button"
           variant={open ? "ghost" : "outline"}
@@ -67,7 +76,7 @@ function PlanCard({ item, label, initiallyOpen }: { item: PlanBoardItem; label?:
           aria-label={open ? `「${item.title}」のプロットを閉じる` : `「${item.title}」のプロットを書く`}
           onClick={() => setOpen((o) => !o)}
         >
-          {open ? <ChevronUp /> : <PenLine />}
+          {open ? <ChevronUp /> : <ChevronDown />}
           {open ? "閉じる" : "書く"}
         </Button>
       </div>

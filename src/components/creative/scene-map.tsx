@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/form-controls";
 import { cn } from "@/lib/utils";
 import { linkScenesAction, unlinkScenesAction } from "@/server/actions/creative";
+import { DeleteItemButton, SceneSheetButton } from "@/components/creative/project-forms";
 import { SCENE_LINK_KINDS, SCENE_LINK_LABEL, type SceneLinkKind } from "@/lib/scene-links";
 import type { SceneMapLink, SceneMapNode } from "@/server/services/scene-map";
 
@@ -346,10 +347,16 @@ function ScenePanel({
   return (
     <section aria-label={`「${node.title}」のつながり`} className="space-y-3 rounded-2xl border bg-card p-4">
       <div>
-        <p className="text-xs text-muted-foreground">
-          {order}. 📖 {node.chapterTitle}
-        </p>
-        <h3 className="text-lg font-bold">{node.title}</h3>
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">
+              {order}. 📖 {node.chapterTitle}
+            </p>
+            <h3 className="text-lg font-bold">{node.title}</h3>
+          </div>
+          <SceneSheetButton chapterId={node.chapterId} scene={{ id: node.id, title: node.title, status: node.status, summary: node.summary }} />
+          <DeleteItemButton kind="scene" id={node.id} label={`シーン「${node.title}」`} />
+        </div>
         {node.summary ? <p className="prose-note mt-1 line-clamp-3 text-[15px]">{node.summary}</p> : <p className="mt-1 text-sm text-muted-foreground">まだ「何を（出来事）」を書いていません。</p>}
         {node.who.length ? <p className="mt-1 text-sm text-muted-foreground">誰が：{node.who.join("、")}</p> : null}
       </div>
