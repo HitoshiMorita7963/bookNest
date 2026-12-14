@@ -9,6 +9,7 @@ import * as novels from "@/server/services/novels";
 import * as writing from "@/server/services/writing";
 import * as plan from "@/server/services/plan";
 import * as sceneMap from "@/server/services/scene-map";
+import * as projectImport from "@/server/services/project-import";
 import type { PlanInput } from "@/lib/plan";
 import { syncSheetLater } from "@/server/sheets-sync";
 
@@ -184,4 +185,19 @@ export async function deleteSceneAction(id: string) {
 }
 export async function moveItemAction(kind: "character" | "plot" | "chapter" | "scene", id: string, direction: -1 | 1) {
   return run(() => novels.moveItem(prisma, kind, id, direction === -1 ? -1 : 1));
+}
+
+/* ---------------- 取り込み（インポート） ---------------- */
+
+/** 取り込む前の確認：保存せずに、何件作る・更新するか と 誤り を返す */
+export async function previewProjectImportAction(projectId: string | null, text: string) {
+  try {
+    return { ok: true as const, data: await projectImport.importProject(prisma, { projectId, text: String(text), dryRun: true }) };
+  } catch (e) {
+    return toUserError(e);
+  }
+}
+/** 取り込む（誤りがあれば保存しない） */
+export async function importProjectAction(projectId: string | null, text: string) {
+  return run(() => projectImport.importProjectStrict(prisma, { projectId, text: String(text) }));
 }

@@ -113,7 +113,7 @@ test("プロットのマップ：シーン同士をつなげ、プロットと�
 
   // マップ：本文の順番に並ぶ。シーンを選んで、離れたシーンとつなげる
   await board.getByRole("link", { name: "🗺 マップ" }).click();
-  await expect(page).toHaveURL(`${top}/plots?view=list`);
+  await expect(page).toHaveURL(`${top}/plots`);
   const map = page.getByRole("img", { name: "シーンのつながりのマップ" });
   await expect(map.getByRole("button", { name: "3. 扉が開く" })).toBeVisible();
   await map.getByRole("button", { name: "1. 鍵を拾う" }).click();
@@ -149,4 +149,59 @@ test("プロットのマップ：シーン同士をつなげ、プロットと�
   await map.getByRole("button", { name: "1. 鍵を拾う" }).click();
   await panel.getByRole("button", { name: "「扉が開く」とのつながりを外す" }).click();
   await expect(panel.getByRole("listitem")).toHaveCount(0);
+});
+
+test("プロットタブで章・シーンの名前を編集し、削除できる（マップからも）", async ({ page }) => {
+  await page.goto("/creative/projects/new");
+  await page.getByLabel("作品タイトル *").fill("編集する物語");
+  await page.getByRole("button", { name: "作品を作る" }).click();
+  await expect(page).toHaveURL(/\/creative\/projects\/c[a-z0-9]+$/);
+  const top = page.url();
+
+  await page.goto(`${top}/plots?view=list`);
+  const board = page.getByRole("region", { name: "章・シーンのプロット" });
+  await board.getByRole("button", { name: "章", exact: true }).click();
+  await submitSheet(page, { "章タイトル *": "序章" });
+  for (const name of ["はじまり", "消すシーン", "地図で消すシーン"]) {
+    await board.getByRole("button", { name: "シーン", exact: true }).click();
+    await submitSheet(page, { "シーン名 *": name });
+    await expect(board.getByRole("heading", { name })).toBeVisible();
+  }
+
+  // 章の名前を変える
+  await board.getByRole("group", { name: "「序章」の操作" }).getByRole("button", { name: "章を編集" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("章タイトル *").fill("第1章　はじまりの朝");
+  await dialog.getByRole("button", { name: "保存する" }).click();
+  await expect(board.getByRole("heading", { name: "📖 第1章　はじまりの朝" })).toBeVisible();
+
+  // シーンの名前と状態を変える
+  await board.getByRole("group", { name: "「はじまり」の操作" }).getByRole("button", { name: "シーンを編集" }).click();
+  await dialog.getByLabel("シーン名 *").fill("灯台の朝");
+  await dialog.getByLabel("状態").selectOption({ label: "初稿" });
+  await dialog.getByRole("button", { name: "保存する" }).click();
+  await expect(board.getByRole("heading", { name: "灯台の朝" })).toBeVisible();
+
+  // シーンを削除する（中身も消えることを伝える）
+  await board.getByRole("group", { name: "「消すシーン」の操作" }).getByRole("button", { name: "シーン「消すシーン」を削除" }).click();
+  await expect(page.getByRole("dialog")).toContainText("本文・プロット");
+  await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+  await expect(board.getByRole("heading", { name: "消すシーン" })).toHaveCount(0);
+
+  // マップからも編集・削除できる
+  await board.getByRole("link", { name: "🗺 マップ" }).click();
+  const map = page.getByRole("img", { name: "シーンのつながりのマップ" });
+  await map.getByRole("button", { name: "2. 地図で消すシーン" }).click();
+  const panel = page.getByRole("region", { name: "「地図で消すシーン」のつながり" });
+  await panel.getByRole("button", { name: "シーン「地図で消すシーン」を削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+  await expect(map.getByRole("button", { name: /地図で消すシーン/ })).toHaveCount(0);
+  await expect(map.getByRole("button", { name: "1. 灯台の朝" })).toBeVisible();
+
+  // 章を削除する
+  await page.goto(`${top}/plots?view=list`);
+  await board.getByRole("group", { name: "「第1章　はじまりの朝」の操作" }).getByRole("button", { name: /を削除$/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("この章のシーン");
+  await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByText("まだ章がありません")).toBeVisible();
 });

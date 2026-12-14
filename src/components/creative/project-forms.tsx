@@ -224,8 +224,14 @@ const DELETE_ACTION = {
   relationship: deleteRelationshipAction,
 } as const;
 
+/** 章・シーンは、中身（シーン・本文・プロット）もいっしょに消えることを伝える */
+const DELETE_NOTE: Partial<Record<keyof typeof DELETE_ACTION, string>> = {
+  chapter: "この章のシーンと、その本文・プロットもすべて削除されます。この操作は取り消せません。",
+  scene: "このシーンの本文・プロット・ほかのシーンとのつながりも削除されます。この操作は取り消せません。",
+};
+
 export function DeleteItemButton({ kind, id, label, redirectTo, variant }: { kind: keyof typeof DELETE_ACTION; id: string; label: string; redirectTo?: string; variant?: "icon" | "full" }) {
-  return <DeleteEntityButton label={label} onDelete={() => DELETE_ACTION[kind](id)} redirectTo={redirectTo} variant={variant} />;
+  return <DeleteEntityButton label={label} description={DELETE_NOTE[kind]} onDelete={() => DELETE_ACTION[kind](id)} redirectTo={redirectTo} variant={variant} />;
 }
 
 export function MoveButtons({ kind, id, first, last }: { kind: "character" | "plot" | "chapter" | "scene"; id: string; first: boolean; last: boolean }) {
