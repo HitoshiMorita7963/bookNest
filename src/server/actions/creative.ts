@@ -8,6 +8,7 @@ import * as creative from "@/server/services/creative";
 import * as novels from "@/server/services/novels";
 import * as writing from "@/server/services/writing";
 import * as plan from "@/server/services/plan";
+import * as sceneMap from "@/server/services/scene-map";
 import type { PlanInput } from "@/lib/plan";
 import { syncSheetLater } from "@/server/sheets-sync";
 
@@ -157,6 +158,19 @@ export async function savePlanAction(target: plan.PlanTarget, input: { summary?:
   } catch (e) {
     return toUserError(e);
   }
+}
+
+/* ---------------- プロットのマップ：シーン同士のつながり ---------------- */
+export async function linkScenesAction(input: sceneMap.SceneLinkInput) {
+  return run(async () => {
+    const l = await sceneMap.linkScenes(prisma, input);
+    return { id: l.id };
+  });
+}
+export async function unlinkScenesAction(id: string) {
+  return run(async () => {
+    await sceneMap.unlinkScenes(prisma, id);
+  });
 }
 
 export async function setSceneStatusAction(id: string, status: string) {

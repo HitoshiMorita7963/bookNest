@@ -16,7 +16,7 @@ export const metadata = { title: "小説プロジェクト" };
 
 /**
  * 作品の概要：作品の入口。「続きを書く」と進み具合、各タブへのカードを並べる。
- * 目次（章・シーンの一覧・並べ替え・書き出し）は「章・シーン」タブにまとめ、ここには出さない。
+ * 目次（章・シーンの一覧・並べ替え・書き出し）は「本文」タブにまとめ、ここには出さない。
  */
 export default async function ProjectOverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -56,12 +56,12 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
         )}
       </section>
 
-      {/* 執筆：続きを書く・進み具合 → 目次は「章・シーン」タブ */}
+      {/* 執筆：続きを書く・進み具合 → 目次は「本文」タブ */}
       <section className="space-y-3" aria-label="執筆">
         <ResumeCard toc={toc} />
         <Link href={`${base}/chapters`} className="block rounded-2xl border bg-card p-4 hover:bg-accent/40">
           <div className="flex items-center gap-2">
-            <span className="font-semibold">📖 章・シーン</span>
+            <span className="font-semibold">📖 本文</span>
             <ChevronRight className="ml-auto size-5 text-muted-foreground" />
           </div>
           {toc.chapters.length ? (

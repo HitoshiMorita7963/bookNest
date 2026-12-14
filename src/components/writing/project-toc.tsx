@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, PenLine } from "lucide-react";
+import { ChevronRight, ClipboardList, PenLine } from "lucide-react";
 import { EmptyState } from "@/components/books/bits";
 import { SceneStatusBadge } from "@/components/creative/bits";
 import { MoveButtons, SceneSheetButton } from "@/components/creative/project-forms";
@@ -29,7 +29,8 @@ export function ResumeCard({ toc }: { toc: Toc }) {
 
 /**
  * 作品の目次：章ごとにシーンを並べ、シーンを押すと執筆画面が開く。
- * manage のときは章・シーンの並べ替えボタンを出す（「章・シーン」タブ）。
+ * manage のときは章・シーンの並べ替えボタンを出す（「本文」タブ）。
+ * 各シーンの 📋 から、そのシーンのプロット（5W1H・感情）を開く。
  */
 export function ProjectToc({ projectId, toc, manage = false }: { projectId: string; toc: Toc; manage?: boolean }) {
   if (!toc.chapters.length) {
@@ -55,6 +56,14 @@ export function ProjectToc({ projectId, toc, manage = false }: { projectId: stri
                     <span className="min-w-0 flex-1 truncate">{s.title}</span>
                     <SceneStatusBadge status={s.status} />
                     <span className="w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{s.chars ? `${s.chars.toLocaleString()}字` : "未執筆"}</span>
+                  </Link>
+                  <Link
+                    href={`/creative/projects/${projectId}/plots?view=list&open=${s.id}`}
+                    aria-label={`「${s.title}」のプロット`}
+                    title="プロット（5W1H・感情）"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <ClipboardList className="size-4" />
                   </Link>
                   {manage ? <MoveButtons kind="scene" id={s.id} first={si === 0} last={si === c.scenes.length - 1} /> : null}
                 </li>

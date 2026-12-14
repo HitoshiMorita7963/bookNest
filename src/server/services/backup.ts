@@ -42,6 +42,7 @@ const TABLES = [
   "plot",
   "chapter",
   "scene",
+  "sceneLink",
   "creativeKnowledge",
   "creativeKnowledgeCategory",
   "creativeKnowledgeTag",

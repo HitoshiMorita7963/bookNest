@@ -42,7 +42,7 @@ export default async function ManuscriptPage({ params, searchParams }: { params:
       <header className="sticky top-0 z-10 border-b bg-background/95 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-3xl flex-col gap-3">
           <div className="flex items-center gap-2">
-            <Button asChild variant="ghost" size="icon-sm" aria-label="章・シーンへ戻る">
+            <Button asChild variant="ghost" size="icon-sm" aria-label="本文の目次へ戻る">
               <Link href={`/creative/projects/${id}/chapters`}>
                 <ChevronLeft />
               </Link>

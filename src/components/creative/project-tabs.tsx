@@ -12,7 +12,7 @@ const TABS = [
   { seg: "characters", label: "👤 人物" },
   { seg: "world", label: "🌍 世界観" },
   { seg: "plots", label: "📋 プロット" },
-  { seg: "chapters", label: "📖 章・シーン", also: ["scenes"] },
+  { seg: "chapters", label: "📖 本文", also: ["scenes"] },
   { seg: "notes", label: "💡 メモ" },
   { seg: "references", label: "📚 参考資料" },
   { seg: "ai", label: "🤖 AI編集者" },

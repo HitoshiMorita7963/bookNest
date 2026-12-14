@@ -4,7 +4,8 @@
  * プロットタブ：章・シーンを順番に並べ、5W1H と人物の感情の流れを一覧で見る。
  * 「書く」で開くと、その場で書ける（自動保存）。閉じると内容のまとめが表示される。
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ChevronDown, ChevronUp, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SceneStatusBadge } from "@/components/creative/bits";
@@ -14,17 +15,18 @@ import { cn } from "@/lib/utils";
 import type { Plan } from "@/lib/plan";
 import type { PlanBoardChapter, PlanBoardItem } from "@/server/services/plan";
 
-export function PlanBoard({ chapters }: { chapters: PlanBoardChapter[] }) {
+/** openId：最初から開いておく章・シーン（マップや執筆画面の「プロット」から来たとき） */
+export function PlanBoard({ chapters, openId }: { chapters: PlanBoardChapter[]; openId?: string }) {
   return (
     <ol className="space-y-4" aria-label="章・シーンのプロット">
       {chapters.map((c) => (
         <li key={c.id} className="rounded-2xl border bg-card p-3">
-          <PlanCard item={c} />
+          <PlanCard item={c} initiallyOpen={c.id === openId} />
           {c.scenes.length ? (
             <ol className="mt-3 space-y-2 border-l-2 border-primary/20 pl-3">
               {c.scenes.map((s, si) => (
                 <li key={s.id} className="rounded-xl border bg-background p-2.5">
-                  <PlanCard item={s} label={String(si + 1)} />
+                  <PlanCard item={s} label={String(si + 1)} initiallyOpen={s.id === openId} />
                 </li>
               ))}
             </ol>
@@ -38,12 +40,16 @@ export function PlanBoard({ chapters }: { chapters: PlanBoardChapter[] }) {
   );
 }
 
-function PlanCard({ item, label }: { item: PlanBoardItem; label?: string }) {
-  const [open, setOpen] = useState(false);
+function PlanCard({ item, label, initiallyOpen }: { item: PlanBoardItem; label?: string; initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(!!initiallyOpen);
+  const self = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (initiallyOpen) self.current?.scrollIntoView({ block: "start" });
+  }, [initiallyOpen]);
   const [value, setValue] = useState({ summary: item.summary, plan: item.plan });
   const isChapter = item.kind === "chapter";
   return (
-    <div>
+    <div ref={self} id={`plan-${item.id}`} className="scroll-mt-20">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -82,12 +88,17 @@ function PlanCard({ item, label }: { item: PlanBoardItem; label?: string }) {
       ) : (
         <PlanSummary summary={value.summary} plan={value.plan} characters={item.context.characters} onOpen={() => setOpen(true)} />
       )}
+      {item.kind === "scene" ? (
+        <Link href={`/write/${item.id}`} className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">
+          <PenLine className="size-3.5" /> {item.chars ? `本文の続きを書く（${item.chars.toLocaleString()}字）` : "本文を書く"}
+        </Link>
+      ) : null}
     </div>
   );
 }
 
-/** 閉じているときの表示：書いた項目だけを短く */
-function PlanSummary({ summary, plan, characters, onOpen }: { summary: string; plan: Plan; characters: { id: string; name: string }[]; onOpen: () => void }) {
+/** 閉じているときの表示：書いた項目だけを短く（執筆画面でも使う） */
+export function PlanSummary({ summary, plan, characters, onOpen }: { summary: string; plan: Plan; characters: { id: string; name: string }[]; onOpen?: () => void }) {
   const name = (id: string | null | undefined, fallback: string) => characters.find((c) => c.id === id)?.name ?? fallback;
   const who = [...plan.who.characterIds.map((id) => name(id, "")), plan.who.others].filter(Boolean).join("、");
   const rows = (
@@ -103,10 +114,12 @@ function PlanSummary({ summary, plan, characters, onOpen }: { summary: string; p
     .map((e) => ({ name: name(e.characterId, e.name) || e.name, steps: e.beats.filter((b) => b.emotions.length).map((b) => b.emotions.join("・")) }))
     .filter((e) => e.steps.length);
   if (!summary && !rows.length && !emotions.length) {
-    return (
+    return onOpen ? (
       <button type="button" onClick={onOpen} className="mt-1 text-left text-sm text-muted-foreground hover:text-foreground">
         まだ書いていません。「書く」から 5W1H と人物の感情を書きましょう。
       </button>
+    ) : (
+      <p className="mt-1 text-sm text-muted-foreground">まだプロットを書いていません。</p>
     );
   }
   return (

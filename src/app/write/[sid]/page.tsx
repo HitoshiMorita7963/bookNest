@@ -4,6 +4,7 @@ import { sceneForWriting } from "@/server/services/writing";
 import { SceneEditorClient as SceneEditor } from "@/components/writing/scene-editor-client";
 import { aiAvailable } from "@/server/ai/librarian";
 import { aiConfig } from "@/server/ai/config";
+import { parsePlan } from "@/lib/plan";
 
 export const metadata = { title: "執筆" };
 
@@ -12,6 +13,10 @@ export default async function WritePage({ params }: { params: Promise<{ sid: str
   const { sid } = await params;
   const [s, ai] = await Promise.all([sceneForWriting(prisma, sid), aiAvailable(prisma)]);
   if (!s) notFound();
+  const [row, characters] = await Promise.all([
+    prisma.scene.findUnique({ where: { id: s.id }, select: { summary: true, plan: true } }),
+    prisma.character.findMany({ where: { projectId: s.project.id }, select: { id: true, name: true } }),
+  ]);
   return (
     <SceneEditor
       // シーンを移動したら、入力中の状態を持ち越さないよう作り直す
@@ -22,6 +27,7 @@ export default async function WritePage({ params }: { params: Promise<{ sid: str
       prev={s.prev}
       next={s.next}
       ai={{ ready: ai.ok, reason: ai.reason, providerLabel: aiConfig().providerLabel }}
+      plot={{ summary: row?.summary ?? "", plan: parsePlan(row?.plan), characters }}
     />
   );
 }

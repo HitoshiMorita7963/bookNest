@@ -12,7 +12,7 @@ async function submitSheet(page: Page, fields: Record<string, string>) {
 
 /** 目次の章に「＋ シーン」でシーンを足す → 執筆画面が開くので本文を書いて目次へ戻る */
 async function addScene(page: Page, chapter: string, title: string, body = "") {
-  // 「章・シーン」タブにも作品トップにも目次がある
+  // 「本文」タブにも作品トップにも目次がある
   const ch = page.getByRole("list", { name: "目次" }).locator(":scope > li").filter({ hasText: chapter });
   await ch.getByRole("button", { name: "シーン" }).click();
   await submitSheet(page, { "シーン名 *": title });
@@ -30,7 +30,7 @@ test("原稿の書き出し：本文をまとめて表示し、PDF・Word・テ�
   await page.getByLabel("作品タイトル *").fill("港町の手紙");
   await page.getByRole("button", { name: "作品を作る" }).click();
   await expect(page).toHaveURL(/\/creative\/projects\/c[a-z0-9]+$/);
-  await page.getByRole("navigation", { name: "作品のメニュー" }).getByRole("link", { name: "📖 章・シーン" }).click();
+  await page.getByRole("navigation", { name: "作品のメニュー" }).getByRole("link", { name: "📖 本文" }).click();
   await expect(page).toHaveURL(/\/chapters$/);
 
   // 章がないうちは書き出せない
@@ -42,7 +42,7 @@ test("原稿の書き出し：本文をまとめて表示し、PDF・Word・テ�
   await addScene(page, "第1章　手紙", "届いた封筒", "　|郵便受《ゆうびんう》けに、《《一通》》の手紙が入っていた。\n　差出人の名前はない。");
   await addScene(page, "第1章　手紙", "まだ書いていない");
 
-  await page.getByRole("navigation", { name: "作品のメニュー" }).getByRole("link", { name: "📖 章・シーン" }).click();
+  await page.getByRole("navigation", { name: "作品のメニュー" }).getByRole("link", { name: "📖 本文" }).click();
   await expect(page).toHaveURL(/\/chapters$/);
   await page.getByRole("link", { name: "書き出す" }).click();
   await expect(page).toHaveURL(/\/print\/projects\//);

@@ -420,6 +420,7 @@ model NovelProject {
   worldSettings WorldSetting[]
   plots         Plot[]
   chapters      Chapter[]
+  sceneLinks    SceneLink[]
   links         CreativeLink[]          @relation("linkProject")
 
   @@index([status])
@@ -536,10 +537,35 @@ model Scene {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  chapter Chapter        @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  links   CreativeLink[]
+  chapter   Chapter        @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  links     CreativeLink[]
+  linksFrom SceneLink[]    @relation("sceneLinkFrom")
+  linksTo   SceneLink[]    @relation("sceneLinkTo")
 
   @@index([chapterId])
+}
+
+/**
+ * シーン同士のつながり（プロットのマップ用）。
+ * 本文の順番どおりのつながり（一本の糸）は保存せず、順番から作る。ここには作者が足したつながりだけを置く
+ * kind：伏線（→回収）・原因（→結果）・対比・回想・並行・その他
+ */
+model SceneLink {
+  id        String   @id @default(cuid())
+  projectId String
+  fromId    String
+  toId      String
+  kind      String   @default("その他")
+  note      String?
+  createdAt DateTime @default(now())
+
+  project NovelProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  from    Scene        @relation("sceneLinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to      Scene        @relation("sceneLinkTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId])
+  @@index([projectId])
+  @@index([toId])
 }
 
 /**

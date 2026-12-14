@@ -4,6 +4,7 @@
  */
 import type { Db } from "@/lib/db";
 import { NotFoundError } from "@/lib/errors";
+import { countChars } from "@/lib/manuscript";
 import { isEmptyPlan, parsePlan, planSchema, type Plan, type PlanInput } from "@/lib/plan";
 
 export type PlanTarget = { kind: "chapter" | "scene"; id: string };
@@ -110,6 +111,8 @@ export interface PlanBoardItem {
   id: string;
   title: string;
   status?: string;
+  /** シーンの本文の文字数 */
+  chars?: number;
   summary: string;
   plan: Plan;
   context: PlanContext;
@@ -127,7 +130,7 @@ export async function planBoard(db: Db, projectId: string): Promise<{ characters
     db.chapter.findMany({
       where: { projectId },
       orderBy: ORDER,
-      select: { id: true, title: true, summary: true, plan: true, scenes: { orderBy: ORDER, select: { id: true, title: true, status: true, summary: true, plan: true } } },
+      select: { id: true, title: true, summary: true, plan: true, scenes: { orderBy: ORDER, select: { id: true, title: true, status: true, summary: true, plan: true, content: true } } },
     }),
   ]);
   const parsed = chapters.map((c) => ({ ...c, p: parsePlan(c.plan), scenes: c.scenes.map((s) => ({ ...s, p: parsePlan(s.plan) })) }));
@@ -138,7 +141,7 @@ export async function planBoard(db: Db, projectId: string): Promise<{ characters
   let prevScene: { title: string; p: Plan } | null = null;
   const out = parsed.map((c, ci) => {
     const scenes = c.scenes.map((s) => {
-      const item: PlanBoardItem = { kind: "scene", id: s.id, title: s.title, status: s.status, summary: s.summary ?? "", plan: s.p, context: ctx(prevScene) };
+      const item: PlanBoardItem = { kind: "scene", id: s.id, title: s.title, status: s.status, chars: countChars(s.content ?? ""), summary: s.summary ?? "", plan: s.p, context: ctx(prevScene) };
       prevScene = s;
       return item;
     });
