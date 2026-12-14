@@ -12,9 +12,6 @@ import { AddReferenceButton } from "@/components/creative/reference-picker";
 import { LINK_SOURCE_ICON } from "@/lib/constants";
 import { countChars } from "@/lib/manuscript";
 import { Button } from "@/components/ui/button";
-import { PlanEditor } from "@/components/creative/plan-editor";
-import { planContext } from "@/server/services/plan";
-import { parsePlan } from "@/lib/plan";
 
 export const metadata = { title: "シーン" };
 const ICON = LINK_SOURCE_ICON;
@@ -23,7 +20,6 @@ export default async function ScenePage({ params }: { params: Promise<{ id: stri
   const { id, sid } = await params;
   const s = await getScene(prisma, sid);
   if (!s || s.chapter.projectId !== id) notFound();
-  const ctx = await planContext(prisma, { kind: "scene", id: s.id });
   const materials = s.links.map((l) => {
     const src = describeSource(l);
     return { id: l.id, icon: ICON[src.kind], label: src.label, sub: src.sub, href: src.href, purpose: l.purpose };
@@ -41,7 +37,15 @@ export default async function ScenePage({ params }: { params: Promise<{ id: stri
         <SceneSheetButton chapterId={s.chapter.id} scene={{ id: s.id, title: s.title, status: s.status, summary: s.summary ?? "" }} />
         <DeleteItemButton kind="scene" id={s.id} label={`シーン「${s.title}」`} redirectTo={`/creative/projects/${id}/chapters/${s.chapter.id}`} />
       </header>
-      <PlanEditor key={s.id} target={{ kind: "scene", id: s.id }} initialSummary={s.summary ?? ""} initialPlan={parsePlan(s.plan)} context={ctx} />
+      <section className="space-y-2">
+        <div className="flex items-center gap-2">
+          <h3 className="flex-1 text-sm font-semibold text-muted-foreground">何を（出来事）</h3>
+          <Link href={`/creative/projects/${id}/plots`} className="text-sm text-primary hover:underline">
+            📋 プロット（5W1H・感情）を書く
+          </Link>
+        </div>
+        {s.summary ? <p className="prose-note rounded-xl border bg-card p-3 text-[15px]">{s.summary}</p> : <p className="text-sm text-muted-foreground">プロットタブで、このシーンで起きることと 5W1H・人物の感情を書きましょう。</p>}
+      </section>
       <section className="space-y-2">
         <div className="flex items-center gap-2">
           <h3 className="flex-1 text-sm font-semibold text-muted-foreground">本文 {s.content ? <span className="font-normal">{countChars(s.content).toLocaleString()}字</span> : null}</h3>

@@ -28,11 +28,17 @@ export function PlanEditor({
   initialSummary,
   initialPlan,
   context,
+  onChange,
+  embedded,
 }: {
   target: { kind: "chapter" | "scene"; id: string };
   initialSummary: string;
   initialPlan: Plan;
   context: PlanContext;
+  /** 入力のたびに呼ぶ（プロットタブで、閉じたときの表示を最新にする） */
+  onChange?: (v: { summary: string; plan: Plan }) => void;
+  /** プロットタブのカードの中に置く（枠と見出しを省く）。title は章・シーンの名前 */
+  embedded?: { title: string };
 }) {
   const { kind, id } = target;
   const unit = kind === "chapter" ? "章" : "シーン";
@@ -66,11 +72,12 @@ export function PlanEditor({
   const schedule = useCallback(
     (next: { summary: string; plan: Plan }) => {
       latest.current = next;
+      onChange?.(next);
       setStatus("dirty");
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(flush, SAVE_DELAY);
     },
-    [flush],
+    [flush, onChange],
   );
 
   // 画面を離れるときは、待っている分をすぐ保存する
@@ -136,9 +143,9 @@ export function PlanEditor({
   const ready = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
   return (
-    <section aria-label="プロット" data-ready={ready || undefined} className="space-y-5 rounded-2xl border bg-card p-4">
+    <section aria-label={embedded ? `「${embedded.title}」のプロット` : "プロット"} data-ready={ready || undefined} className={embedded ? "space-y-5" : "space-y-5 rounded-2xl border bg-card p-4"}>
       <div className="flex items-center gap-2">
-        <h3 className="flex-1 font-semibold">📋 プロット（5W1H・感情）</h3>
+        {embedded ? <span className="flex-1" /> : <h3 className="flex-1 font-semibold">📋 プロット（5W1H・感情）</h3>}
         <SaveStatus status={status} />
       </div>
 

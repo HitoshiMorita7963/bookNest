@@ -1,18 +1,30 @@
 import { prisma } from "@/lib/db";
 import { EmptyState, SectionTitle } from "@/components/books/bits";
-import { DeleteItemButton, MoveButtons, PlotSheetButton } from "@/components/creative/project-forms";
+import { ChapterSheetButton, DeleteItemButton, MoveButtons, PlotSheetButton } from "@/components/creative/project-forms";
+import { PlanBoard } from "@/components/creative/plan-board";
+import { planBoard } from "@/server/services/plan";
 import { SceneStatusBadge } from "@/components/creative/bits";
 
 export const metadata = { title: "プロット" };
 
 export default async function PlotsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const plots = await prisma.plot.findMany({ where: { projectId: id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
+  const [plots, board] = await Promise.all([prisma.plot.findMany({ where: { projectId: id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }), planBoard(prisma, id)]);
   return (
-    <section>
-      <SectionTitle action={<PlotSheetButton projectId={id} />}>📋 プロット</SectionTitle>
+    <div className="space-y-8">
+    <section aria-label="章・シーンのプロット">
+      <SectionTitle action={<ChapterSheetButton projectId={id} />}>📋 章・シーンのプロット</SectionTitle>
+      <p className="mb-3 text-sm text-muted-foreground">章・シーンごとに、何を・誰が・いつ・どこで・なぜ・どのように と、人物の感情の流れを書きます。「書く」で開いて入力すると自動で保存されます。</p>
+      {board.chapters.length === 0 ? (
+        <EmptyState icon="📖" title="まだ章がありません" description="「章」から章を追加すると、章・シーンごとのプロットを書けます。" />
+      ) : (
+        <PlanBoard chapters={board.chapters} />
+      )}
+    </section>
+    <section aria-label="全体の流れ">
+      <SectionTitle action={<PlotSheetButton projectId={id} />}>🧭 全体の流れ</SectionTitle>
       {plots.length === 0 ? (
-        <EmptyState icon="📋" title="まだプロットがありません" description="起承転結や大きな出来事の流れを、順番に並べていきましょう。" />
+        <EmptyState icon="🧭" title="まだ全体の流れがありません" description="起承転結や大きな出来事の流れを、順番に並べていきましょう。" />
       ) : (
         <ol className="space-y-2">
           {plots.map((p, i) => (
@@ -38,5 +50,6 @@ export default async function PlotsPage({ params }: { params: Promise<{ id: stri
         </ol>
       )}
     </section>
+    </div>
   );
 }
