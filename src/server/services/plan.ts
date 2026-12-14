@@ -102,3 +102,47 @@ export function planToText(plan: Plan, characters: { id: string; name: string }[
   if (emotions.length) lines.push(`人物の感情の流れ：\n${emotions.join("\n")}`);
   return lines.join("\n");
 }
+
+/* ---------------- プロットタブ：作品の章・シーンを順番に並べて、まとめて見る・書く ---------------- */
+
+export interface PlanBoardItem {
+  kind: "chapter" | "scene";
+  id: string;
+  title: string;
+  status?: string;
+  summary: string;
+  plan: Plan;
+  context: PlanContext;
+}
+export interface PlanBoardChapter extends PlanBoardItem {
+  scenes: PlanBoardItem[];
+}
+
+/** 作品の全部の章・シーンのプロット。前の章・シーンの感情の引き継ぎもここで計算する（1回の読み込みで済ませる） */
+export async function planBoard(db: Db, projectId: string): Promise<{ characters: PlanContext["characters"]; chapters: PlanBoardChapter[] }> {
+  const ORDER = [{ position: "asc" as const }, { createdAt: "asc" as const }];
+  const [characters, world, chapters] = await Promise.all([
+    db.character.findMany({ where: { projectId }, orderBy: ORDER, select: { id: true, name: true, role: true } }),
+    db.worldSetting.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { title: true } }),
+    db.chapter.findMany({
+      where: { projectId },
+      orderBy: ORDER,
+      select: { id: true, title: true, summary: true, plan: true, scenes: { orderBy: ORDER, select: { id: true, title: true, status: true, summary: true, plan: true } } },
+    }),
+  ]);
+  const parsed = chapters.map((c) => ({ ...c, p: parsePlan(c.plan), scenes: c.scenes.map((s) => ({ ...s, p: parsePlan(s.plan) })) }));
+  const usedPlaces = parsed.flatMap((c) => [c.p.where, ...c.scenes.map((s) => s.p.where)]);
+  const places = [...new Set([...world.map((w) => w.title), ...usedPlaces].map((p) => p.trim()).filter(Boolean))].slice(0, 60);
+  const ctx = (prev: { title: string; p: Plan } | null): PlanContext => ({ projectId, characters, places, previousEmotions: prev ? lastEmotions(prev.p) : {}, previousTitle: prev?.title ?? null });
+
+  let prevScene: { title: string; p: Plan } | null = null;
+  const out = parsed.map((c, ci) => {
+    const scenes = c.scenes.map((s) => {
+      const item: PlanBoardItem = { kind: "scene", id: s.id, title: s.title, status: s.status, summary: s.summary ?? "", plan: s.p, context: ctx(prevScene) };
+      prevScene = s;
+      return item;
+    });
+    return { kind: "chapter" as const, id: c.id, title: c.title, summary: c.summary ?? "", plan: c.p, context: ctx(ci > 0 ? parsed[ci - 1] : null), scenes };
+  });
+  return { characters, chapters: out };
+}

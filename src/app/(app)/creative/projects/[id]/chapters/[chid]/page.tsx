@@ -10,9 +10,6 @@ import { SceneStatusBadge } from "@/components/creative/bits";
 import { LinkList } from "@/components/creative/note-client";
 import { AddReferenceButton } from "@/components/creative/reference-picker";
 import { LINK_SOURCE_ICON } from "@/lib/constants";
-import { PlanEditor } from "@/components/creative/plan-editor";
-import { planContext } from "@/server/services/plan";
-import { parsePlan } from "@/lib/plan";
 
 const ICON = LINK_SOURCE_ICON;
 
@@ -20,7 +17,6 @@ export default async function ChapterPage({ params }: { params: Promise<{ id: st
   const { id, chid } = await params;
   const c = await getChapter(prisma, chid);
   if (!c || c.projectId !== id) notFound();
-  const ctx = await planContext(prisma, { kind: "chapter", id: c.id });
   const materials = c.links.map((l) => {
     const s = describeSource(l);
     return { id: l.id, icon: ICON[s.kind], label: s.label, sub: s.sub, href: s.href, purpose: l.purpose };
@@ -33,11 +29,14 @@ export default async function ChapterPage({ params }: { params: Promise<{ id: st
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-bold">📖 {c.title}</h2>
+          {c.summary ? <p className="prose-note mt-1 text-[15px] text-foreground/85">{c.summary}</p> : null}
+          <Link href={`/creative/projects/${id}/plots`} className="mt-1 inline-block text-sm text-primary hover:underline">
+            📋 プロット（5W1H・感情）を書く
+          </Link>
         </div>
         <ChapterSheetButton projectId={id} chapter={{ id: c.id, title: c.title, summary: c.summary ?? "" }} />
         <DeleteItemButton kind="chapter" id={c.id} label={`章「${c.title}」`} redirectTo={`/creative/projects/${id}/chapters`} />
       </header>
-      <PlanEditor key={c.id} target={{ kind: "chapter", id: c.id }} initialSummary={c.summary ?? ""} initialPlan={parsePlan(c.plan)} context={ctx} />
       <section>
         <SectionTitle action={<SceneSheetButton chapterId={c.id} projectId={id} />}>🎬 シーン</SectionTitle>
         {c.scenes.length === 0 ? (

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** 章・シーンのプロット：5W1H と人物の感情の流れ（1つの段階に複数の感情・変化をいくつでも）。入力すると自動で保存される */
+/** プロットタブ：章・シーンごとに 5W1H と人物の感情の流れ（1つの段階に複数の感情・変化をいくつでも）を書く。入力すると自動で保存される */
 
 async function submitSheet(page: Page, fields: Record<string, string>) {
   const dialog = page.getByRole("dialog");
@@ -8,11 +8,16 @@ async function submitSheet(page: Page, fields: Record<string, string>) {
   await dialog.getByRole("button", { name: "追加する" }).click();
   await expect(dialog).toHaveCount(0);
 }
-/** 入力できる状態になるまで待つ（読み込み直後の入力は画面に反映されないことがある） */
-const ready = (page: Page) => expect(page.locator('section[aria-label="プロット"][data-ready]')).toBeVisible();
+/** 開いたプロットの入力欄（入力できる状態になるまで待つ） */
+async function openPlan(page: Page, title: string) {
+  await page.getByRole("button", { name: `「${title}」のプロットを書く` }).click();
+  const plot = page.getByRole("region", { name: `「${title}」のプロット` });
+  await expect(plot.and(page.locator("[data-ready]"))).toBeVisible();
+  return plot;
+}
 const saved = (page: Page) => expect(page.getByRole("status", { name: "プロット：保存済み" })).toBeVisible();
 
-test("シーンの 5W1H と人物の感情を書くと自動で保存され、次のシーンに感情が引き継がれる", async ({ page }) => {
+test("プロットタブで章・シーンの 5W1H と人物の感情を書くと自動で保存され、次のシーンに感情が引き継がれる", async ({ page }) => {
   await page.goto("/creative/projects/new");
   await page.getByLabel("作品タイトル *").fill("嵐の灯台");
   await page.getByRole("button", { name: "作品を作る" }).click();
@@ -20,30 +25,24 @@ test("シーンの 5W1H と人物の感情を書くと自動で保存され、�
   const top = page.url();
 
   await page.goto(`${top}/characters`);
-  await page.getByRole("button", { name: "人物" }).click();
-  await submitSheet(page, { "名前 *": "ハル" });
-  await page.getByRole("button", { name: "人物" }).click();
-  await submitSheet(page, { "名前 *": "ミオ" });
-
-  await page.goto(`${top}/chapters`);
-  await page.getByRole("button", { name: "章", exact: true }).click();
-  await submitSheet(page, { "章タイトル *": "第1章" });
-  await page.getByRole("link", { name: /第1章/ }).first().click();
-  await expect(page).toHaveURL(/\/chapters\/c[a-z0-9]+$/);
-  const chapter = page.url();
-  // 章にもプロット欄がある
-  await expect(page.getByRole("region", { name: "プロット" })).toBeVisible();
-  for (const name of ["嵐の夜", "翌朝"]) {
-    await page.goto(chapter);
-    await page.getByRole("button", { name: "シーン", exact: true }).click();
-    await submitSheet(page, { "シーン名 *": name });
+  for (const name of ["ハル", "ミオ"]) {
+    await page.getByRole("button", { name: "人物" }).click();
+    await submitSheet(page, { "名前 *": name });
   }
 
-  await page.goto(chapter);
-  await page.getByRole("link", { name: /嵐の夜/ }).click();
-  await expect(page.getByRole("heading", { name: "🎬 嵐の夜" })).toBeVisible();
-  const plot = page.getByRole("region", { name: "プロット" });
-  await ready(page);
+  // プロットタブから章とシーンを追加できる
+  await page.goto(`${top}/plots`);
+  const board = page.getByRole("region", { name: "章・シーンのプロット" });
+  await board.getByRole("button", { name: "章", exact: true }).click();
+  await submitSheet(page, { "章タイトル *": "第1章" });
+  for (const name of ["嵐の夜", "翌朝"]) {
+    await board.getByRole("button", { name: "シーン", exact: true }).click();
+    await submitSheet(page, { "シーン名 *": name });
+    await expect(board.getByRole("heading", { name })).toBeVisible();
+  }
+  await expect(page).toHaveURL(`${top}/plots`);
+
+  const plot = await openPlan(page, "嵐の夜");
   await plot.getByLabel("何を（出来事）").fill("ハルが灯台に登る");
   await plot.getByRole("group", { name: "いつの候補" }).getByRole("button", { name: "夜", exact: true }).click();
   await expect(plot.getByRole("textbox", { name: "いつ" })).toHaveValue("夜");
@@ -68,22 +67,26 @@ test("シーンの 5W1H と人物の感情を書くと自動で保存され、�
   await hal.getByLabel("ハルの段階2のきっかけ・様子").fill("灯りが消えたのを見て");
   await saved(page);
 
+  // 閉じると、書いた内容が一覧で見える
+  await page.getByRole("button", { name: "「嵐の夜」のプロットを閉じる" }).first().click();
+  const flow = board.getByRole("list", { name: "人物の感情の流れ" });
+  await expect(flow).toContainText("不安・焦り");
+  await expect(flow).toContainText("決意・ひそかな高揚");
+  await expect(board.getByText("岬の灯台")).toBeVisible();
+
   // 開き直しても残っている
   await page.reload();
-  await ready(page);
-  await expect(plot.getByLabel("どこで", { exact: true })).toHaveValue("岬の灯台");
-  await expect(plot.getByRole("button", { name: "ハル", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(hal.getByRole("group", { name: "ハルの段階2" })).toContainText("ひそかな高揚");
-  await expect(hal.getByLabel("ハルの段階2のきっかけ・様子")).toHaveValue("灯りが消えたのを見て");
+  await expect(board.getByText("ハルが灯台に登る")).toBeVisible();
+  const again = await openPlan(page, "嵐の夜");
+  await expect(again.getByLabel("どこで", { exact: true })).toHaveValue("岬の灯台");
+  await expect(again.getByRole("button", { name: "ハル", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(again.getByLabel("ハルの段階2のきっかけ・様子")).toHaveValue("灯りが消えたのを見て");
 
   // 次のシーン：ハルを選ぶと、前のシーンの終わりの感情から始まる。場所は候補に出る
-  await page.goto(chapter);
-  await page.getByRole("link", { name: /翌朝/ }).click();
-  await expect(page.getByRole("heading", { name: "🎬 翌朝" })).toBeVisible();
-  await ready(page);
-  await expect(plot.getByRole("group", { name: "どこでの候補" }).getByRole("button", { name: "岬の灯台" })).toBeVisible();
-  await plot.getByRole("button", { name: "ハル", exact: true }).click();
-  await expect(plot.getByRole("group", { name: "ハルの段階1" })).toContainText("決意");
-  await expect(plot.getByRole("group", { name: "ハルの段階1" })).toContainText("ひそかな高揚");
+  const next = await openPlan(page, "翌朝");
+  await expect(next.getByRole("group", { name: "どこでの候補" }).getByRole("button", { name: "岬の灯台" })).toBeVisible();
+  await next.getByRole("button", { name: "ハル", exact: true }).click();
+  await expect(next.getByRole("group", { name: "ハルの段階1" })).toContainText("決意");
+  await expect(next.getByRole("group", { name: "ハルの段階1" })).toContainText("ひそかな高揚");
   await saved(page);
 });
