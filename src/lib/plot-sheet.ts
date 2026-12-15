@@ -7,6 +7,7 @@
  * - 章が空の行は、上の行と同じ章
  * - 空のセルは「変えない」。書いてあるセルだけ上書きする
  * - 誰が：「ハル、ミオ」
+ * - 取り込みを止めるのは、章・シーンの名前がわからないときだけ。ほかの読めないセルは、そこだけ飛ばして知らせる
  * - 感情：1行に1人（セル内で改行）。「ハル：不安・焦り → 決意（きっかけ） → 安堵」
  * - つながり：1行に1本（セル内で改行）。「伏線 → 旅立ち：父の鍵」。先は「シーン名」か「章名 / シーン名」
  */
@@ -61,7 +62,10 @@ export interface SheetChapter extends SheetItem {
 }
 export interface ParsedPlotSheet {
   chapters: SheetChapter[];
+  /** 章・シーンの名前がわからない行。1つでもあれば取り込まない */
   errors: { row: number; message: string }[];
+  /** そこだけ飛ばして取り込むもの */
+  warnings: { row: number; message: string }[];
 }
 
 const STATUS = new Map<string, SceneStatus>([
@@ -123,8 +127,11 @@ function headerMap(row: string[]): Map<ColumnKey, number> {
 
 /** 表（セルの文字の2次元配列）を読む */
 export function parsePlotRows(rows: string[][]): ParsedPlotSheet {
-  const out: ParsedPlotSheet = { chapters: [], errors: [] };
+  const out: ParsedPlotSheet = { chapters: [], errors: [], warnings: [] };
   const err = (row: number, message: string) => void out.errors.push({ row, message });
+  const warn = (row: number, message: string) => void out.warnings.push({ row, message });
+  /** 「状態」が書いてある章の行（章には状態がないので使わない） */
+  const chapterStatusRows: number[] = [];
   // 見出しの行（上の5行から「章」と「シーン」がある行を探す）
   const headIndex = rows.slice(0, 5).findIndex((r) => {
     const m = headerMap(r);
@@ -164,9 +171,10 @@ export function parsePlotRows(rows: string[][]): ParsedPlotSheet {
 
     let item: SheetItem;
     if (sceneTitle) {
-      if (chapter.scenes.some((s) => normTitle(s.title) === normTitle(sceneTitle))) return err(row, `シーン「${sceneTitle}」が章「${chapter.title}」に2回あります`);
-      item = { title: sceneTitle, row, fields: {} };
-      chapter.scenes.push(item);
+      const same = chapter.scenes.find((s) => normTitle(s.title) === normTitle(sceneTitle));
+      if (same) warn(row, `シーン「${sceneTitle}」が章「${chapter.title}」に2回あるので、1つにまとめます（同じ列は下の行を使います）`);
+      item = same ?? { title: sceneTitle, row, fields: {} };
+      if (!same) chapter.scenes.push(item);
     } else {
       if (!chapterTitle) return err(row, "章もシーンも空です");
       item = chapter;
@@ -178,11 +186,11 @@ export function parsePlotRows(rows: string[][]): ParsedPlotSheet {
     }
     const status = cell("status");
     if (status) {
-      if (!sceneTitle) err(row, "状態はシーンの行に書いてください");
+      if (!sceneTitle) chapterStatusRows.push(row);
       else {
         const s = STATUS.get(status);
         if (s) item.status = s;
-        else err(row, `状態「${status}」はわかりません（${SCENE_STATUSES.map((x) => SCENE_STATUS_LABEL[x]).join("・")}）`);
+        else warn(row, `状態「${status}」はわからないので飛ばします（使えるもの：${SCENE_STATUSES.map((x) => SCENE_STATUS_LABEL[x]).join("・")}）`);
       }
     }
     const who = cell("who");
@@ -193,30 +201,32 @@ export function parsePlotRows(rows: string[][]): ParsedPlotSheet {
         .filter(Boolean);
     const emotions = cell("emotions");
     if (emotions) {
-      item.emotions = [];
+      const read: SheetEmotion[] = [];
       for (const l of lines(emotions)) {
         const m = l.match(/^(.+?)\s*[:：]\s*(.*)$/);
         if (!m) {
-          err(row, `感情は「人物：感情 → 感情」の形で書いてください（${l.slice(0, 20)}）`);
+          warn(row, `感情「${l.slice(0, 20)}」は「人物：感情 → 感情」の形ではないので飛ばします`);
           continue;
         }
         const name = m[1].trim().slice(0, 60);
-        item.emotions = [...item.emotions.filter((e) => e.name !== name), { name, beats: parseEmotionFlow(m[2]) }];
+        read.push({ name, beats: parseEmotionFlow(m[2]) });
       }
+      // 1つも読めなかったときは「書いていない」と同じ（今ある感情を消さない）
+      for (const e of read) item.emotions = [...(item.emotions ?? []).filter((x) => x.name !== e.name), e];
     }
     const links = cell("links");
     if (links) {
-      if (!sceneTitle) err(row, "つながりはシーンの行に書いてください");
+      if (!sceneTitle) warn(row, "章の行の「つながり」は飛ばします（つながりはシーンの行に書きます）");
       else {
-        item.links = [];
+        item.links ??= [];
         for (const l of lines(links)) {
           // 「伏線 → 旅立ち：父の鍵」：最後の → の後ろがつなげる先
-          const [head, note = ""] = l.split(/\s*[:：]\s*/, 2);
+          const [, head = "", note = ""] = l.match(/^([^:：]*)(?:[:：]([\s\S]*))?$/)!;
           const parts = head.split(/\s*(?:→|->|⇒)\s*/).filter(Boolean);
           const target = parts.pop()?.trim() ?? "";
           const kind = parts.length ? linkKind(parts.join("→")) : "その他";
           if (!target || !kind) {
-            err(row, `つながりの種類がわかりません（${SCENE_LINK_KINDS.join("・")}）：${l.slice(0, 20)}`);
+            warn(row, `つながり「${l.slice(0, 20)}」は種類か先がわからないので飛ばします（種類：${SCENE_LINK_KINDS.join("・")}）`);
             continue;
           }
           item.links.push({ kind, target, note: note.trim().slice(0, 200), row });
@@ -224,6 +234,7 @@ export function parsePlotRows(rows: string[][]): ParsedPlotSheet {
       }
     }
   });
+  if (chapterStatusRows.length) warn(0, `章には状態がないので、章の行の「状態」は使いません（${chapterStatusRows.slice(0, 20).join("・")}行目${chapterStatusRows.length > 20 ? " など" : ""}）`);
   if (!out.chapters.length && !out.errors.length) err(0, "取り込む行がありません");
   return out;
 }

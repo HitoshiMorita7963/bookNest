@@ -4,7 +4,7 @@
  * - 同じ名前の章・（章の中の）シーンは、書いてあるセルだけ上書きする。表にない章・シーンは消さない
  * - 新しいシーンは、表で1つ上の行のシーンのすぐ後ろに入る（表の途中に行を足せば、その位置に入る）
  * - 「誰が」「感情」の人物は、作品の人物と名前で照らし合わせる。いない人物は名前のまま残す
- * - 誤りが1つでもあれば何も保存しない
+ * - 章・シーンの名前がわからない行があれば何も保存しない。ほかの読めないところは、そこだけ飛ばして知らせる
  */
 import ExcelJS from "exceljs";
 import type { Db } from "@/lib/db";
@@ -12,6 +12,7 @@ import { AppError, NotFoundError } from "@/lib/errors";
 import { isEmptyPlan, parsePlan, planSchema, type Plan } from "@/lib/plan";
 import { SCENE_STATUS_LABEL, type SceneStatus } from "@/lib/constants";
 import { PLOT_SHEET_COLUMNS, formatEmotionFlow, normTitle as norm, parseCsv, parsePlotRows, type ParsedPlotSheet, type SheetItem } from "@/lib/plot-sheet";
+import type { SceneLinkKind } from "@/lib/scene-links";
 import type { Sheet } from "./workbook";
 
 type Count = { created: number; updated: number };
@@ -21,10 +22,13 @@ export interface PlotSheetResult {
   links: number;
   /** 表の行番号つきの誤り。1つでもあれば保存しない */
   errors: { row: number; message: string }[];
-  warnings: string[];
+  /** そこだけ飛ばした・まとめたもの（取り込みは止めない） */
+  warnings: { row: number; message: string }[];
 }
 
 const ORDER = [{ position: "asc" as const }, { createdAt: "asc" as const }];
+/** つながりのメモの上限（マップの入力欄と同じ） */
+const LINK_NOTE_MAX = 200;
 export const PLOT_FILE_MAX_BYTES = 5_000_000;
 
 /* ---------------- ファイルを読む ---------------- */
@@ -187,8 +191,8 @@ export function placeNew(order: string[], sheet: string[], isNew: Set<string>): 
 export async function importPlotSheet(db: Db, projectId: string, parsed: ParsedPlotSheet, opts: { dryRun?: boolean } = {}): Promise<PlotSheetResult> {
   const project = await db.novelProject.findUnique({ where: { id: projectId }, select: { id: true } });
   if (!project) throw new NotFoundError("作品");
-  const result: PlotSheetResult = { chapters: { created: 0, updated: 0 }, scenes: { created: 0, updated: 0 }, links: 0, errors: [...parsed.errors], warnings: [] };
-  const errors = result.errors;
+  const result: PlotSheetResult = { chapters: { created: 0, updated: 0 }, scenes: { created: 0, updated: 0 }, links: 0, errors: [...parsed.errors], warnings: [...parsed.warnings] };
+  const { errors, warnings } = result;
 
   const [existing, characters] = await Promise.all([
     db.chapter.findMany({ where: { projectId }, orderBy: ORDER, select: { id: true, title: true, plan: true, scenes: { orderBy: ORDER, select: { id: true, title: true, plan: true } } } }),
@@ -213,7 +217,8 @@ export async function importPlotSheet(db: Db, projectId: string, parsed: ParsedP
     ...parsed.chapters.flatMap((c) => c.scenes.map((s) => ({ key: keyOf(c.title, s.title), chapter: norm(c.title), title: norm(s.title) }))),
     ...existing.flatMap((c) => c.scenes.map((s) => ({ key: keyOf(c.title, s.title), chapter: norm(c.title), title: norm(s.title) }))),
   ].filter((x, i, a) => a.findIndex((y) => y.key === x.key) === i);
-  const pairs = new Set<string>();
+  type Link = { from: string; to: string; kind: SceneLinkKind; note: string | null };
+  const pairs = new Map<string, Link>();
   const links = parsed.chapters.flatMap((c) =>
     c.scenes.flatMap((s) =>
       (s.links ?? []).flatMap((l) => {
@@ -221,24 +226,33 @@ export async function importPlotSheet(db: Db, projectId: string, parsed: ParsedP
         const m = l.target.match(/^(.+?)\s*[/／]\s*(.+)$/);
         const hits = m ? all.filter((x) => x.chapter === norm(m[1]) && x.title === norm(m[2])) : all.filter((x) => x.title === norm(l.target));
         if (hits.length !== 1) {
-          errors.push({
+          warnings.push({
             row: l.row,
-            message: hits.length ? `つながりの先「${l.target}」と同じ名前のシーンが複数あります。「章名 / シーン名」で書いてください` : `つながりの先のシーン「${l.target}」が見つかりません`,
+            message: hits.length ? `つながりの先「${l.target}」と同じ名前のシーンが複数あるので飛ばします。「章名 / シーン名」と書くと取り込めます` : `つながりの先のシーン「${l.target}」が見つからないので飛ばします`,
           });
           return [];
         }
         const to = hits[0].key;
         if (to === from) {
-          errors.push({ row: l.row, message: "同じシーンどうしはつなげられません" });
+          warnings.push({ row: l.row, message: `「${s.title}」から自分自身へのつながりは飛ばします` });
           return [];
         }
         const pair = [from, to].sort().join("\t");
-        if (pairs.has(pair)) {
-          errors.push({ row: l.row, message: `「${s.title}」と「${l.target}」のつながりが2回書かれています（2つのシーンの間は1本です）` });
+        const first = pairs.get(pair);
+        if (first) {
+          // マップの線は2つのシーンの間に1本。2つ目からは、先に書いたつながりのメモに書き足す
+          const extra = first.kind === l.kind && first.from === from ? l.note : `${l.kind}${l.note ? `：${l.note}` : ""}`;
+          const parts = [first.note, extra].filter(Boolean).join("／");
+          first.note = parts.slice(0, LINK_NOTE_MAX) || null;
+          warnings.push({
+            row: l.row,
+            message: `「${s.title}」と「${l.target}」のつながりは2つ以上あるので、1本（${first.kind}）にまとめ、ほかはメモに入れます${parts.length > LINK_NOTE_MAX ? `（メモは${LINK_NOTE_MAX}字までなので、後ろは入りません）` : ""}`,
+          });
           return [];
         }
-        pairs.add(pair);
-        return [{ from, to, kind: l.kind, note: l.note || null }];
+        const link: Link = { from, to, kind: l.kind, note: l.note || null };
+        pairs.set(pair, link);
+        return [link];
       }),
     ),
   );
@@ -246,9 +260,10 @@ export async function importPlotSheet(db: Db, projectId: string, parsed: ParsedP
 
   const unknown = new Set<string>();
   for (const c of parsed.chapters) for (const x of [c, ...c.scenes]) mergePlan(parsePlan(null), x, people, unknown);
-  if (unknown.size) result.warnings.push(`人物に登録していない名前は、名前のまま取り込みます：${[...unknown].slice(0, 10).join("、")}${unknown.size > 10 ? " など" : ""}`);
+  if (unknown.size) warnings.push({ row: 0, message: `人物に登録していない名前は、名前のまま取り込みます：${[...unknown].slice(0, 10).join("、")}${unknown.size > 10 ? " など" : ""}` });
 
   errors.sort((a, b) => a.row - b.row);
+  warnings.sort((a, b) => a.row - b.row);
   if (opts.dryRun || errors.length) return result;
 
   await db.$transaction(

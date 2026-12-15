@@ -17,10 +17,15 @@ test("CSV からプロットを取り込み、マップと 5W1H に反映され�
   const check = dialog.getByRole("region", { name: "取り込む内容の確認" });
   const upload = (csv: string) => dialog.getByLabel("取り込むファイル").setInputFiles({ name: "plot.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
 
-  // 誤りがあると取り込めない
+  // つながりの先がなくても、知らせるだけで取り込める
   await open();
   await upload(`${HEAD}\n第1章,灯台にて,,,,,,,,,回想 → ないシーン\n`);
-  await expect(check).toContainText("2行目：つながりの先のシーン「ないシーン」が見つかりません");
+  await expect(check).toContainText("2行目：つながりの先のシーン「ないシーン」が見つからないので飛ばします");
+  await expect(dialog.getByRole("button", { name: "取り込む", exact: true })).toBeEnabled();
+
+  // 章がわからない行があると取り込めない
+  await upload(`${HEAD}\n,灯台にて\n`);
+  await expect(check).toContainText("2行目：章が空です");
   await expect(dialog.getByRole("button", { name: "取り込む", exact: true })).toBeDisabled();
 
   // 直して選び直す

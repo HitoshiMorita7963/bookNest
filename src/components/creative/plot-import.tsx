@@ -120,11 +120,19 @@ export function PlotImportButtons({ projectId }: { projectId: string }) {
                   </p>
                 )}
                 <ul>{lines.length ? lines.map((l) => <li key={l}>{l}</li>) : <li className="text-muted-foreground">取り込むものがありません</li>}</ul>
-                {check.warnings.map((w) => (
-                  <p key={w} className="text-muted-foreground">
-                    ※ {w}
-                  </p>
-                ))}
+                {check.warnings.length ? (
+                  <div className="text-muted-foreground">
+                    <p>お知らせ（{check.warnings.length}件）{check.errors.length ? "" : "。このまま取り込めます"}</p>
+                    <ul className="max-h-48 space-y-0.5 overflow-auto">
+                      {check.warnings.map((w, i) => (
+                        <li key={i}>
+                          ※ {w.row ? `${w.row}行目：` : ""}
+                          {w.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </section>
             ) : null}
 

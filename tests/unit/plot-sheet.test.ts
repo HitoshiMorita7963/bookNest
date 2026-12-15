@@ -40,9 +40,15 @@ describe("プロットの表を読む", () => {
     expect(p.chapters[0].scenes[0].emotions?.[0].name).toBe("ハル");
   });
 
-  it("誤りは行番号つき", () => {
-    const p = parsePlotRows([HEAD, ["", "A"], ["第1章", "B", "途中"], ["第1章", "B"], ["第1章", "C", "", "", "", "", "", "", "", "ハル 不安"]]);
-    expect(p.errors.map((e) => e.row)).toEqual([2, 3, 4, 5]);
+  it("止めるのは章・シーンの名前がわからない行だけ。ほかは飛ばして行番号つきで知らせる", () => {
+    const p = parsePlotRows([HEAD, ["", "A"], ["第1章", "", "構想", "章のこと"], ["第1章", "B", "途中", "前"], ["第1章", "B", "", "後"], ["第1章", "C", "", "", "", "", "", "", "", "ハル 不安"], ["", "", "初稿"]]);
+    expect(p.errors.map((e) => e.row)).toEqual([2, 7]);
+    expect(p.warnings.map((w) => w.row)).toEqual([4, 5, 6, 0]);
+    expect(p.chapters[0].fields.summary).toBe("章のこと");
+    expect(p.chapters[0].scenes.map((s) => [s.title, s.fields.summary, s.emotions])).toEqual([
+      ["B", "後", undefined],
+      ["C", undefined, undefined],
+    ]);
     expect(parsePlotRows([["名前", "内容"]]).errors[0].message).toContain("見出し");
   });
 
@@ -81,7 +87,7 @@ describe("プロットの取り込み", () => {
     ]);
     const dry = await importPlotSheet(db, p.id, parsed, { dryRun: true });
     expect(dry).toMatchObject({ errors: [], chapters: { created: 1, updated: 1 }, scenes: { created: 2, updated: 2 }, links: 2 });
-    expect(dry.warnings.join()).toContain("港の人");
+    expect(dry.warnings.map((w) => w.message).join()).toContain("港の人");
     expect(await db.scene.count()).toBe(2);
 
     await importPlotSheet(db, p.id, parsed);
@@ -104,12 +110,25 @@ describe("プロットの取り込み", () => {
     expect(await db.sceneLink.count()).toBe(2);
   });
 
-  it("つながりの先が見つからなければ、何も保存しない", async () => {
+  it("同じ2つのシーンのつながりが2つ以上あれば1本にまとめ、ほかはメモに残す", async () => {
+    const { p, a, b } = await story();
+    const parsed = parsePlotRows([
+      HEAD,
+      ["第1章", "灯台にて", "", "", "", "", "", "", "", "", "伏線 → 翌朝：鍵：古い\n伏線 → 翌朝：手紙"],
+      ["第1章", "翌朝", "", "", "", "", "", "", "", "", "回想 → 灯台にて：父の声"],
+    ]);
+    const r = await importPlotSheet(db, p.id, parsed);
+    expect(r).toMatchObject({ errors: [], links: 1 });
+    expect(r.warnings.map((w) => w.row)).toEqual([2, 3]);
+    expect(await db.sceneLink.findMany()).toEqual([expect.objectContaining({ fromId: a.id, toId: b.id, kind: "伏線", note: "鍵：古い／手紙／回想：父の声" })]);
+  });
+
+  it("つながりの先が見つからなければ、そこだけ飛ばす。章がわからない行があれば何も保存しない", async () => {
     const { p } = await story();
     const parsed = parsePlotRows([HEAD, ["第1章", "新しい", "", "", "", "", "", "", "", "", "回想 → ないシーン"]]);
     const r = await importPlotSheet(db, p.id, parsed, { dryRun: true });
-    expect(r.errors).toEqual([{ row: 2, message: "つながりの先のシーン「ないシーン」が見つかりません" }]);
-    const csv = Buffer.from(`${HEAD.join(",")}\n第1章,新しい,,,,,,,,,回想 → ないシーン\n`);
+    expect(r).toMatchObject({ errors: [], links: 0, scenes: { created: 1 }, warnings: [{ row: 2, message: "つながりの先のシーン「ないシーン」が見つからないので飛ばします" }] });
+    const csv = Buffer.from(`${HEAD.join(",")}\n,章がない\n第1章,新しい\n`);
     await expect(importPlotFile(db, p.id, { buf: csv, name: "plot.csv" })).rejects.toThrow("取り込めない行があります");
     expect(await db.scene.count()).toBe(2);
   });
