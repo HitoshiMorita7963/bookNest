@@ -1,0 +1,326 @@
+/**
+ * PlotSheetService：プロット（章・シーンの 5W1H・感情・つながり）を Excel・CSV で書き出し・取り込む
+ * 表の形は lib/plot-sheet.ts。
+ * - 同じ名前の章・（章の中の）シーンは、書いてあるセルだけ上書きする。表にない章・シーンは消さない
+ * - 新しいシーンは、表で1つ上の行のシーンのすぐ後ろに入る（表の途中に行を足せば、その位置に入る）
+ * - 「誰が」「感情」の人物は、作品の人物と名前で照らし合わせる。いない人物は名前のまま残す
+ * - 誤りが1つでもあれば何も保存しない
+ */
+import ExcelJS from "exceljs";
+import type { Db } from "@/lib/db";
+import { AppError, NotFoundError } from "@/lib/errors";
+import { isEmptyPlan, parsePlan, planSchema, type Plan } from "@/lib/plan";
+import { SCENE_STATUS_LABEL, type SceneStatus } from "@/lib/constants";
+import { PLOT_SHEET_COLUMNS, formatEmotionFlow, normTitle as norm, parseCsv, parsePlotRows, type ParsedPlotSheet, type SheetItem } from "@/lib/plot-sheet";
+import type { Sheet } from "./workbook";
+
+type Count = { created: number; updated: number };
+export interface PlotSheetResult {
+  chapters: Count;
+  scenes: Count;
+  links: number;
+  /** 表の行番号つきの誤り。1つでもあれば保存しない */
+  errors: { row: number; message: string }[];
+  warnings: string[];
+}
+
+const ORDER = [{ position: "asc" as const }, { createdAt: "asc" as const }];
+export const PLOT_FILE_MAX_BYTES = 5_000_000;
+
+/* ---------------- ファイルを読む ---------------- */
+
+/** CSV の文字コード：UTF-8 でなければ Shift_JIS（Excel の「CSV」で保存したもの） */
+function decodeText(buf: Buffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+  } catch {
+    return new TextDecoder("shift_jis").decode(buf);
+  }
+}
+
+function cellText(c: ExcelJS.Cell): string {
+  const v = c.value;
+  if (v === null || v === undefined) return "";
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (typeof v === "object") {
+    if ("richText" in v) return v.richText.map((t) => t.text).join("");
+    if ("text" in v && typeof v.text === "string") return v.text;
+    if ("result" in v) return v.result === undefined || v.result === null ? "" : String(v.result);
+  }
+  return String(v);
+}
+
+/** Excel（.xlsx）・CSV を、セルの文字の表にする。Excel は「プロット」シート（なければ1枚目） */
+export async function readPlotFile(buf: Buffer, filename: string): Promise<string[][]> {
+  if (buf.length > PLOT_FILE_MAX_BYTES) throw new AppError("ファイルが大きすぎます（5MBまで）", "VALIDATION");
+  const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
+  if (isZip || /\.xlsx$/i.test(filename)) {
+    const wb = new ExcelJS.Workbook();
+    try {
+      await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    } catch {
+      throw new AppError("Excel ファイルを開けませんでした（.xlsx で保存してください）", "VALIDATION");
+    }
+    const ws = wb.getWorksheet("プロット") ?? wb.worksheets[0];
+    if (!ws) return [];
+    const rows: string[][] = [];
+    ws.eachRow({ includeEmpty: true }, (r, n) => {
+      const cells: string[] = [];
+      for (let i = 1; i <= ws.columnCount; i++) cells.push(cellText(r.getCell(i)));
+      rows[n - 1] = cells;
+    });
+    return Array.from(rows, (r) => r ?? []);
+  }
+  if (/\.xls$/i.test(filename)) throw new AppError("古い Excel 形式（.xls）は読めません。.xlsx か CSV で保存してください", "VALIDATION");
+  return parseCsv(decodeText(buf));
+}
+
+/* ---------------- 書き出す ---------------- */
+
+/** 今のプロットを表にする（書き出して、Excel で直して、また取り込める形） */
+export async function plotSheets(db: Db, projectId: string): Promise<Sheet[]> {
+  const [chapters, characters, links] = await Promise.all([
+    db.chapter.findMany({
+      where: { projectId },
+      orderBy: ORDER,
+      select: { id: true, title: true, summary: true, plan: true, scenes: { orderBy: ORDER, select: { id: true, title: true, summary: true, plan: true, status: true } } },
+    }),
+    db.character.findMany({ where: { projectId }, select: { id: true, name: true } }),
+    db.sceneLink.findMany({ where: { projectId }, orderBy: { createdAt: "asc" } }),
+  ]);
+  const names = new Map(characters.map((c) => [c.id, c.name]));
+  const titleCount = new Map<string, number>();
+  for (const c of chapters) for (const s of c.scenes) titleCount.set(norm(s.title), (titleCount.get(norm(s.title)) ?? 0) + 1);
+  const sceneRef = new Map(chapters.flatMap((c) => c.scenes.map((s) => [s.id, (titleCount.get(norm(s.title)) ?? 0) > 1 ? `${c.title} / ${s.title}` : s.title] as const)));
+
+  const planCells = (p: Plan) => ({
+    when: p.when,
+    where: p.where,
+    who: [...p.who.characterIds.map((id) => names.get(id)).filter(Boolean), ...(p.who.others ? [p.who.others] : [])].join("、"),
+    why: p.why,
+    how: p.how,
+    emotions: p.emotions
+      .map((e) => `${(e.characterId && names.get(e.characterId)) || e.name}：${formatEmotionFlow(e.beats)}`)
+      .filter((l) => !l.startsWith("："))
+      .join("\n"),
+  });
+  const rows: (string | null)[][] = [];
+  const push = (v: Record<string, string | null | undefined>) => rows.push(PLOT_SHEET_COLUMNS.map((c) => v[c.key] || null));
+  for (const c of chapters) {
+    push({ chapter: c.title, summary: c.summary, ...planCells(parsePlan(c.plan)) });
+    for (const s of c.scenes) {
+      const out = links.filter((l) => l.fromId === s.id && sceneRef.has(l.toId));
+      push({
+        chapter: c.title,
+        scene: s.title,
+        status: SCENE_STATUS_LABEL[s.status as SceneStatus] ?? s.status,
+        summary: s.summary,
+        ...planCells(parsePlan(s.plan)),
+        links: out.map((l) => `${l.kind} → ${sceneRef.get(l.toId)}${l.note ? `：${l.note}` : ""}`).join("\n"),
+      });
+    }
+  }
+  return [
+    { name: "プロット", headers: PLOT_SHEET_COLUMNS.map((c) => c.header), rows, widths: PLOT_SHEET_COLUMNS.map((c) => c.width) },
+    {
+      name: "書き方",
+      headers: ["列", "書き方"],
+      widths: [12, 70],
+      rows: [
+        ["（全体）", "1行＝1シーン。シーンが空の行は章そのもののプロット。章が空の行は上の行と同じ章"],
+        ["（全体）", "空のセルは「変えない」。書いてあるセルだけ上書きします。表にない章・シーンは消えません"],
+        ["（全体）", "行を途中に足すと、そのシーンは1つ上の行のシーンのすぐ後ろに入ります"],
+        ...PLOT_SHEET_COLUMNS.filter((c) => c.help).map((c) => [c.header, c.help]),
+        ["感情", "セルの中で改行（Alt＋Enter）して、1行に1人。きっかけは（ ）"],
+        ["つながり", "種類：伏線・原因・対比・回想・並行・その他。先は「シーン名」か、同じ名前があるときは「章名 / シーン名」"],
+      ],
+    },
+  ];
+}
+
+/* ---------------- 取り込む ---------------- */
+
+/** 5W1H と感情：書いてあるセルだけを、今のプロットに重ねる */
+function mergePlan(current: Plan, it: SheetItem, people: Map<string, string>, unknown: Set<string>): Plan {
+  const next: Plan = structuredClone(current);
+  for (const k of ["when", "where", "why", "how"] as const) if (it.fields[k] !== undefined) next[k] = it.fields[k]!;
+  if (it.who) {
+    const ids: string[] = [];
+    const others: string[] = [];
+    for (const name of it.who) {
+      const id = people.get(norm(name));
+      if (id) ids.push(id);
+      else {
+        others.push(name);
+        unknown.add(name);
+      }
+    }
+    next.who = { characterIds: [...new Set(ids)], others: others.join("、").slice(0, 300) };
+  }
+  if (it.emotions) {
+    next.emotions = it.emotions.slice(0, 30).map((e) => {
+      const id = people.get(norm(e.name));
+      if (!id) unknown.add(e.name);
+      return { characterId: id ?? null, name: id ? "" : e.name, beats: e.beats };
+    });
+  }
+  return planSchema.parse(next);
+}
+
+/**
+ * 並び順：今の順番を保ったまま、新しいものを表の位置に入れる
+ * （表で1つ上の行のすぐ後ろ。上がなければ、表で次にある既存のものの前。どちらもなければ最後）
+ */
+export function placeNew(order: string[], sheet: string[], isNew: Set<string>): string[] {
+  const out = order.filter((id) => !isNew.has(id));
+  sheet.forEach((id, i) => {
+    if (!isNew.has(id) || out.includes(id)) return;
+    const prev = sheet.slice(0, i).reverse().find((x) => out.includes(x));
+    if (prev) return void out.splice(out.indexOf(prev) + 1, 0, id);
+    const next = sheet.slice(i + 1).find((x) => out.includes(x));
+    if (next) return void out.splice(out.indexOf(next), 0, id);
+    out.push(id);
+  });
+  return out;
+}
+
+export async function importPlotSheet(db: Db, projectId: string, parsed: ParsedPlotSheet, opts: { dryRun?: boolean } = {}): Promise<PlotSheetResult> {
+  const project = await db.novelProject.findUnique({ where: { id: projectId }, select: { id: true } });
+  if (!project) throw new NotFoundError("作品");
+  const result: PlotSheetResult = { chapters: { created: 0, updated: 0 }, scenes: { created: 0, updated: 0 }, links: 0, errors: [...parsed.errors], warnings: [] };
+  const errors = result.errors;
+
+  const [existing, characters] = await Promise.all([
+    db.chapter.findMany({ where: { projectId }, orderBy: ORDER, select: { id: true, title: true, plan: true, scenes: { orderBy: ORDER, select: { id: true, title: true, plan: true } } } }),
+    db.character.findMany({ where: { projectId }, select: { id: true, name: true } }),
+  ]);
+  const people = new Map(characters.map((c) => [norm(c.name), c.id]));
+  const findChapter = (t: string) => existing.find((c) => norm(c.title) === norm(t)) ?? null;
+
+  for (const c of parsed.chapters) {
+    const hit = findChapter(c.title);
+    if (hit) result.chapters.updated++;
+    else result.chapters.created++;
+    for (const s of c.scenes) {
+      if (hit?.scenes.some((x) => norm(x.title) === norm(s.title))) result.scenes.updated++;
+      else result.scenes.created++;
+    }
+  }
+
+  // つながりの先（表のシーン＋今あるシーン）
+  const keyOf = (c: string, s: string) => `${norm(c)}\n${norm(s)}`;
+  const all = [
+    ...parsed.chapters.flatMap((c) => c.scenes.map((s) => ({ key: keyOf(c.title, s.title), chapter: norm(c.title), title: norm(s.title) }))),
+    ...existing.flatMap((c) => c.scenes.map((s) => ({ key: keyOf(c.title, s.title), chapter: norm(c.title), title: norm(s.title) }))),
+  ].filter((x, i, a) => a.findIndex((y) => y.key === x.key) === i);
+  const pairs = new Set<string>();
+  const links = parsed.chapters.flatMap((c) =>
+    c.scenes.flatMap((s) =>
+      (s.links ?? []).flatMap((l) => {
+        const from = keyOf(c.title, s.title);
+        const m = l.target.match(/^(.+?)\s*[/／]\s*(.+)$/);
+        const hits = m ? all.filter((x) => x.chapter === norm(m[1]) && x.title === norm(m[2])) : all.filter((x) => x.title === norm(l.target));
+        if (hits.length !== 1) {
+          errors.push({
+            row: l.row,
+            message: hits.length ? `つながりの先「${l.target}」と同じ名前のシーンが複数あります。「章名 / シーン名」で書いてください` : `つながりの先のシーン「${l.target}」が見つかりません`,
+          });
+          return [];
+        }
+        const to = hits[0].key;
+        if (to === from) {
+          errors.push({ row: l.row, message: "同じシーンどうしはつなげられません" });
+          return [];
+        }
+        const pair = [from, to].sort().join("\t");
+        if (pairs.has(pair)) {
+          errors.push({ row: l.row, message: `「${s.title}」と「${l.target}」のつながりが2回書かれています（2つのシーンの間は1本です）` });
+          return [];
+        }
+        pairs.add(pair);
+        return [{ from, to, kind: l.kind, note: l.note || null }];
+      }),
+    ),
+  );
+  result.links = links.length;
+
+  const unknown = new Set<string>();
+  for (const c of parsed.chapters) for (const x of [c, ...c.scenes]) mergePlan(parsePlan(null), x, people, unknown);
+  if (unknown.size) result.warnings.push(`人物に登録していない名前は、名前のまま取り込みます：${[...unknown].slice(0, 10).join("、")}${unknown.size > 10 ? " など" : ""}`);
+
+  errors.sort((a, b) => a.row - b.row);
+  if (opts.dryRun || errors.length) return result;
+
+  await db.$transaction(
+    async (tx) => {
+      const sceneIds = new Map<string, string>();
+      for (const c of existing) for (const s of c.scenes) sceneIds.set(keyOf(c.title, s.title), s.id);
+      const newChapters = new Set<string>();
+      const sheetChapters: string[] = [];
+
+      for (const c of parsed.chapters) {
+        const hit = findChapter(c.title);
+        const plan = mergePlan(parsePlan(hit?.plan ?? null), c, people, unknown);
+        const data = { plan: isEmptyPlan(plan) ? null : JSON.stringify(plan), ...(c.fields.summary !== undefined ? { summary: c.fields.summary } : {}) };
+        let chapterId: string;
+        if (hit) chapterId = (await tx.chapter.update({ where: { id: hit.id }, data })).id;
+        else {
+          chapterId = (await tx.chapter.create({ data: { projectId, title: c.title, ...data } })).id;
+          newChapters.add(chapterId);
+        }
+        sheetChapters.push(chapterId);
+
+        const newScenes = new Set<string>();
+        const sheetScenes: string[] = [];
+        for (const s of c.scenes) {
+          const sh = hit?.scenes.find((x) => norm(x.title) === norm(s.title)) ?? null;
+          const splan = mergePlan(parsePlan(sh?.plan ?? null), s, people, unknown);
+          const sdata = {
+            plan: isEmptyPlan(splan) ? null : JSON.stringify(splan),
+            ...(s.fields.summary !== undefined ? { summary: s.fields.summary } : {}),
+            ...(s.status ? { status: s.status } : {}),
+          };
+          let id: string;
+          if (sh) id = (await tx.scene.update({ where: { id: sh.id }, data: sdata })).id;
+          else {
+            id = (await tx.scene.create({ data: { chapterId, title: s.title, ...sdata } })).id;
+            newScenes.add(id);
+          }
+          sceneIds.set(keyOf(c.title, s.title), id);
+          sheetScenes.push(id);
+        }
+        // 新しいシーンを、表の位置に入れて並べ直す
+        if (newScenes.size) {
+          const order = placeNew(hit?.scenes.map((x) => x.id) ?? [], sheetScenes, newScenes);
+          for (const [i, id] of order.entries()) await tx.scene.update({ where: { id }, data: { position: i } });
+        }
+      }
+      if (newChapters.size) {
+        const order = placeNew(
+          existing.map((c) => c.id),
+          sheetChapters,
+          newChapters,
+        );
+        for (const [i, id] of order.entries()) await tx.chapter.update({ where: { id }, data: { position: i } });
+      }
+
+      // つながり（2つのシーンの間は1本。逆向きがあれば置き換える）
+      for (const l of links) {
+        const fromId = sceneIds.get(l.from)!;
+        const toId = sceneIds.get(l.to)!;
+        await tx.sceneLink.deleteMany({ where: { fromId: toId, toId: fromId } });
+        await tx.sceneLink.upsert({ where: { fromId_toId: { fromId, toId } }, create: { projectId, fromId, toId, kind: l.kind, note: l.note }, update: { kind: l.kind, note: l.note } });
+      }
+    },
+    { timeout: 120_000, maxWait: 20_000 },
+  );
+  return result;
+}
+
+/** ファイルを読んで取り込む（dryRun なら確認だけ） */
+export async function importPlotFile(db: Db, projectId: string, file: { buf: Buffer; name: string }, opts: { dryRun?: boolean } = {}) {
+  const rows = await readPlotFile(file.buf, file.name);
+  const r = await importPlotSheet(db, projectId, parsePlotRows(rows), opts);
+  if (!opts.dryRun && r.errors.length) throw new AppError(`取り込めない行があります（${r.errors.length}件）`, "VALIDATION");
+  return r;
+}
