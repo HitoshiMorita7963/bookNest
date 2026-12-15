@@ -110,17 +110,28 @@ describe("プロットの取り込み", () => {
     expect(await db.sceneLink.count()).toBe(2);
   });
 
-  it("同じ2つのシーンのつながりが2つ以上あれば1本にまとめ、ほかはメモに残す", async () => {
+  it("つながりは向きか種類が違えば別の線。どちらも同じなら1本にまとめてメモを並べる。書き出しても戻せる", async () => {
     const { p, a, b } = await story();
     const parsed = parsePlotRows([
       HEAD,
-      ["第1章", "灯台にて", "", "", "", "", "", "", "", "", "伏線 → 翌朝：鍵：古い\n伏線 → 翌朝：手紙"],
+      ["第1章", "灯台にて", "", "", "", "", "", "", "", "", "伏線 → 翌朝：鍵：古い\n伏線 → 翌朝：手紙\n原因 → 翌朝"],
       ["第1章", "翌朝", "", "", "", "", "", "", "", "", "回想 → 灯台にて：父の声"],
     ]);
     const r = await importPlotSheet(db, p.id, parsed);
-    expect(r).toMatchObject({ errors: [], links: 1 });
-    expect(r.warnings.map((w) => w.row)).toEqual([2, 3]);
-    expect(await db.sceneLink.findMany()).toEqual([expect.objectContaining({ fromId: a.id, toId: b.id, kind: "伏線", note: "鍵：古い／手紙／回想：父の声" })]);
+    expect(r).toMatchObject({ errors: [], links: 3 });
+    expect(r.warnings.map((w) => w.row)).toEqual([2]);
+    const rows = async () => (await db.sceneLink.findMany({ orderBy: { createdAt: "asc" } })).map((l) => [l.fromId, l.toId, l.kind, l.note]);
+    const want = [
+      [a.id, b.id, "伏線", "鍵：古い／手紙"],
+      [a.id, b.id, "原因", null],
+      [b.id, a.id, "回想", "父の声"],
+    ];
+    expect(await rows()).toEqual(want);
+    // 書き出した表・元の表を入れ直しても増えない
+    const again = await importPlotFile(db, p.id, { buf: await toXlsx(await plotSheets(db, p.id)), name: "a.xlsx" });
+    expect(again).toMatchObject({ errors: [], warnings: [], links: 3 });
+    await importPlotSheet(db, p.id, parsed);
+    expect(await rows()).toEqual(want);
   });
 
   it("つながりの先が見つからなければ、そこだけ飛ばす。章がわからない行があれば何も保存しない", async () => {

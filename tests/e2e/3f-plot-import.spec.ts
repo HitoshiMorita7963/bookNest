@@ -40,10 +40,10 @@ test("CSV からプロットを取り込み、マップと 5W1H に反映され�
   await expect(dialog).toHaveCount(0);
 
   // マップ：シーンが並び、つながりができている
-  const map = page.getByRole("img", { name: "シーンのつながりのマップ" });
-  await expect(map.getByRole("button", { name: "1. 灯台にて" })).toBeVisible();
-  await expect(map.getByRole("button", { name: "2. 旅立ち" })).toBeVisible();
-  await map.getByRole("button", { name: "1. 灯台にて" }).click();
+  const map = page.getByRole("group", { name: "シーンのつながりのマップ" });
+  await expect(map.getByRole("button", { name: "1. 灯台にて", exact: true })).toBeVisible();
+  await expect(map.getByRole("button", { name: "2. 旅立ち", exact: true })).toBeVisible();
+  await map.getByRole("button", { name: "1. 灯台にて", exact: true }).click();
   await expect(page.getByRole("region", { name: "「灯台にて」のつながり" })).toContainText("旅立ち");
 
   // 5W1H・感情

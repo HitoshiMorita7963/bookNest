@@ -563,7 +563,7 @@ model SceneLink {
   from    Scene        @relation("sceneLinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
   to      Scene        @relation("sceneLinkTo", fields: [toId], references: [id], onDelete: Cascade)
 
-  @@unique([fromId, toId])
+  @@unique([fromId, toId, kind])
   @@index([projectId])
   @@index([toId])
 }

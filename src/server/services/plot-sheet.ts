@@ -13,6 +13,7 @@ import { isEmptyPlan, parsePlan, planSchema, type Plan } from "@/lib/plan";
 import { SCENE_STATUS_LABEL, type SceneStatus } from "@/lib/constants";
 import { PLOT_SHEET_COLUMNS, formatEmotionFlow, normTitle as norm, parseCsv, parsePlotRows, type ParsedPlotSheet, type SheetItem } from "@/lib/plot-sheet";
 import type { SceneLinkKind } from "@/lib/scene-links";
+import { saveSceneLink } from "./scene-map";
 import type { Sheet } from "./workbook";
 
 type Count = { created: number; updated: number };
@@ -237,16 +238,15 @@ export async function importPlotSheet(db: Db, projectId: string, parsed: ParsedP
           warnings.push({ row: l.row, message: `「${s.title}」から自分自身へのつながりは飛ばします` });
           return [];
         }
-        const pair = [from, to].sort().join("\t");
+        const pair = [from, to, l.kind].join("\t");
         const first = pairs.get(pair);
         if (first) {
-          // マップの線は2つのシーンの間に1本。2つ目からは、先に書いたつながりのメモに書き足す
-          const extra = first.kind === l.kind && first.from === from ? l.note : `${l.kind}${l.note ? `：${l.note}` : ""}`;
-          const parts = [first.note, extra].filter(Boolean).join("／");
+          // 向きも種類も同じものは1本の線。2つ目からは、先に書いたつながりのメモに書き足す
+          const parts = [...new Set([...(first.note?.split("／") ?? []), l.note].filter(Boolean))].join("／");
           first.note = parts.slice(0, LINK_NOTE_MAX) || null;
           warnings.push({
             row: l.row,
-            message: `「${s.title}」と「${l.target}」のつながりは2つ以上あるので、1本（${first.kind}）にまとめ、ほかはメモに入れます${parts.length > LINK_NOTE_MAX ? `（メモは${LINK_NOTE_MAX}字までなので、後ろは入りません）` : ""}`,
+            message: `「${s.title}」→「${l.target}」の「${l.kind}」が2つ以上あるので、1本にまとめてメモを並べます${parts.length > LINK_NOTE_MAX ? `（メモは${LINK_NOTE_MAX}字までなので、後ろは入りません）` : ""}`,
           });
           return [];
         }
@@ -319,12 +319,11 @@ export async function importPlotSheet(db: Db, projectId: string, parsed: ParsedP
         for (const [i, id] of order.entries()) await tx.chapter.update({ where: { id }, data: { position: i } });
       }
 
-      // つながり（2つのシーンの間は1本。逆向きがあれば置き換える）
+      // つながり（向きか種類が違えば別の線。同じならメモを書き換える）
       for (const l of links) {
         const fromId = sceneIds.get(l.from)!;
         const toId = sceneIds.get(l.to)!;
-        await tx.sceneLink.deleteMany({ where: { fromId: toId, toId: fromId } });
-        await tx.sceneLink.upsert({ where: { fromId_toId: { fromId, toId } }, create: { projectId, fromId, toId, kind: l.kind, note: l.note }, update: { kind: l.kind, note: l.note } });
+        await saveSceneLink(tx, { projectId, fromId, toId, kind: l.kind, note: l.note });
       }
     },
     { timeout: 120_000, maxWait: 20_000 },

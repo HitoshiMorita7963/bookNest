@@ -3,6 +3,7 @@
 /**
  * プロットのマップ：シーンを本文の順番に「一本の糸」でつなぎ、
  * 作者が足したつながり（伏線→回収・原因→結果・対比・回想 など）を色つきの線で重ねる。
+ * 広い画面は全体を見渡す図、スマートフォンは縦一列（scene-map-phone.tsx）。
  * シーンをタップすると、そのシーンのプロット・本文へ移動したり、ほかのシーンとつなげたりできる。
  */
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -16,16 +17,9 @@ import { linkScenesAction, unlinkScenesAction } from "@/server/actions/creative"
 import { DeleteItemButton, SceneSheetButton } from "@/components/creative/project-forms";
 import { SCENE_LINK_KINDS, SCENE_LINK_LABEL, type SceneLinkKind } from "@/lib/scene-links";
 import type { SceneMapLink, SceneMapNode } from "@/server/services/scene-map";
+import { KIND_COLOR, chapterColor } from "./scene-map-colors";
+import { PhoneSceneMap } from "./scene-map-phone";
 
-const CHAPTER_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
-const KIND_COLOR: Record<SceneLinkKind, string> = {
-  伏線: "#d97706",
-  原因: "#dc2626",
-  対比: "#7c3aed",
-  回想: "#0891b2",
-  並行: "#16a34a",
-  その他: "var(--muted-foreground)",
-};
 const W = 140;
 const H = 54;
 const GAP_X = 50;
@@ -36,7 +30,6 @@ function subscribeWide(cb: () => void) {
   m.addEventListener("change", cb);
   return () => m.removeEventListener("change", cb);
 }
-const chapterColor = (i: number) => CHAPTER_COLORS[i % CHAPTER_COLORS.length];
 const short = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 /** 本文の順番に、行ごとに折り返して並べる（行ごとに向きを変え、糸が途切れないようにする） */
@@ -49,23 +42,38 @@ function snake(count: number, cols: number) {
   });
 }
 
-export function SceneMap({ projectId, nodes, links }: { projectId: string; nodes: SceneMapNode[]; links: SceneMapLink[] }) {
+export function SceneMap({ projectId, nodes, links: allLinks }: { projectId: string; nodes: SceneMapNode[]; links: SceneMapLink[] }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState({ scale: 1, tx: 0, ty: 0 });
   const [connecting, setConnecting] = useState(false);
+  /** この種類の線だけを見る（null はすべて） */
+  const [only, setOnly] = useState<SceneLinkKind | null>(null);
+  const links = useMemo(() => (only ? allLinks.filter((l) => l.kind === only) : allLinks), [allLinks, only]);
   const [target, setTarget] = useState("");
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean } | null>(null);
 
-  // スマートフォン（縦長）は2列、広い画面は3〜4列
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia("(min-width: 768px)").matches, () => false);
-  const cols = Math.max(1, Math.min(nodes.length, wide ? (nodes.length <= 9 ? 3 : 4) : 2));
+  const cols = Math.max(1, Math.min(nodes.length, nodes.length <= 9 ? 3 : 4));
   const pos = useMemo(() => snake(nodes.length, cols), [nodes.length, cols]);
   const index = useMemo(() => new Map(nodes.map((n, i) => [n.id, i])), [nodes]);
   const rows = Math.ceil(nodes.length / cols);
   const pad = 60;
   // 右側は拡大・縮小ボタンの分あけておく
   const bounds = { x: -pad, y: -pad, w: cols * W + (cols - 1) * GAP_X + pad * 2 + 50, h: rows * H + (rows - 1) * GAP_Y + pad * 2 };
+
+  /** 同じ向きに何本目の線か（種類の違うつながりを、重ならないように外側へずらして描く） */
+  const lane = useMemo(() => {
+    const seen = new Map<string, number>();
+    return new Map(
+      links.map((l) => {
+        const key = `${l.fromId} ${l.toId}`;
+        const n = seen.get(key) ?? 0;
+        seen.set(key, n + 1);
+        return [l.id, n] as const;
+      }),
+    );
+  }, [links]);
 
   const sel = selected ? nodes.find((n) => n.id === selected) : undefined;
   const related = useMemo(() => {
@@ -106,8 +114,42 @@ export function SceneMap({ projectId, nodes, links }: { projectId: string; nodes
     return { x: c.x + dx * t, y: c.y + dy * t };
   };
 
+  const panel = sel ? (
+    <ScenePanel
+      key={sel.id}
+      projectId={projectId}
+      node={sel}
+      order={(index.get(sel.id) ?? 0) + 1}
+      nodes={nodes}
+      links={allLinks}
+      connecting={connecting}
+      target={target}
+      onTarget={setTarget}
+      onConnecting={(v) => {
+        setConnecting(v);
+        if (!v) setTarget("");
+      }}
+      onSelect={(id) => {
+        setConnecting(false);
+        setTarget("");
+        setSelected(id);
+      }}
+    />
+  ) : null;
+
+  if (!wide) {
+    return (
+      <div className="space-y-3">
+        <KindFilter links={allLinks} only={only} onOnly={setOnly} />
+        <p className="text-sm text-muted-foreground">シーンをタップすると、つながる相手と、くわしい内容が開きます。右の線がつながりです。</p>
+        <PhoneSceneMap nodes={nodes} links={links} selected={selected} target={target} connecting={connecting} onPick={pick} panel={panel} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
+      <KindFilter links={allLinks} only={only} onOnly={setOnly} />
       <div className="relative overflow-hidden rounded-2xl border bg-card">
         <svg
           ref={svgRef}
@@ -163,8 +205,8 @@ export function SceneMap({ projectId, nodes, links }: { projectId: string; nodes
               const dx = cb.x - ca.x;
               const dy = cb.y - ca.y;
               const d = Math.max(1, Math.hypot(dx, dy));
-              // 糸と重ならないよう、外側にふくらませる
-              const bend = 40 + d * 0.18;
+              // 糸と重ならないよう、外側にふくらませる（逆向きの線は反対側にふくらむ）
+              const bend = 40 + d * 0.18 + (lane.get(l.id) ?? 0) * 56;
               const ctrl = { x: (ca.x + cb.x) / 2 - (dy / d) * bend, y: (ca.y + cb.y) / 2 + (dx / d) * bend };
               const a = edgePoint(i, ctrl, 2);
               const b = edgePoint(j, ctrl, 7);
@@ -244,54 +286,30 @@ export function SceneMap({ projectId, nodes, links }: { projectId: string; nodes
         ) : null}
       </div>
 
-      <Legend />
-
-      {sel ? (
-        <ScenePanel
-          key={sel.id}
-          projectId={projectId}
-          node={sel}
-          order={(index.get(sel.id) ?? 0) + 1}
-          nodes={nodes}
-          links={links}
-          connecting={connecting}
-          target={target}
-          onTarget={setTarget}
-          onConnecting={(v) => {
-            setConnecting(v);
-            if (!v) setTarget("");
-          }}
-          onSelect={(id) => {
-            setConnecting(false);
-            setTarget("");
-            setSelected(id);
-          }}
-        />
-      ) : (
+      {panel ?? (
         <p className="text-sm text-muted-foreground">シーンをタップすると、つながりの追加や、プロット・本文への移動ができます。ドラッグで移動、ボタンやホイールで拡大・縮小できます。</p>
       )}
     </div>
   );
 }
 
-function Legend() {
+/** 線の色の見方。タップすると、その種類の線だけを見られる */
+function KindFilter({ links, only, onOnly }: { links: SceneMapLink[]; only: SceneLinkKind | null; onOnly: (k: SceneLinkKind | null) => void }) {
+  const chip = (on: boolean) => cn("flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm", on ? "border-primary bg-primary/10 font-semibold" : "bg-card hover:bg-accent");
+  const kinds = SCENE_LINK_KINDS.map((k) => ({ k, n: links.filter((l) => l.kind === k).length })).filter((x) => x.n || x.k === only);
+  if (!kinds.length) return null;
   return (
-    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="線の見方">
-      <li className="flex items-center gap-1">
-        <svg width="22" height="8" aria-hidden>
-          <line x1="0" y1="4" x2="22" y2="4" stroke="var(--primary)" strokeWidth="2.5" opacity="0.6" />
-        </svg>
-        本文の順番（一本の糸）
-      </li>
-      {SCENE_LINK_KINDS.map((k) => (
-        <li key={k} className="flex items-center gap-1">
-          <svg width="22" height="8" aria-hidden>
-            <line x1="0" y1="4" x2="22" y2="4" stroke={KIND_COLOR[k]} strokeWidth="2.2" strokeDasharray="6 4" />
-          </svg>
-          {SCENE_LINK_LABEL[k].label}
-        </li>
+    <div role="group" aria-label="見るつながりの種類" className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+      <button type="button" aria-pressed={!only} onClick={() => onOnly(null)} className={chip(!only)}>
+        すべて
+      </button>
+      {kinds.map(({ k, n }) => (
+        <button key={k} type="button" aria-pressed={only === k} title={SCENE_LINK_LABEL[k].label} onClick={() => onOnly(only === k ? null : k)} className={chip(only === k)}>
+          <span className="h-1 w-4 rounded-full" style={{ background: KIND_COLOR[k] }} aria-hidden />
+          {k} <span className="text-muted-foreground">{n}</span>
+        </button>
       ))}
-    </ul>
+    </div>
   );
 }
 
@@ -445,7 +463,7 @@ function ScenePanel({
                       {l.note ? `：${l.note}` : ""}
                     </span>
                   </button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`「${other.title}」とのつながりを外す`} disabled={pending} onClick={() => unlink(l.id)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`「${other.title}」とのつながり（${l.kind}）を外す`} disabled={pending} onClick={() => unlink(l.id)}>
                     <X className="size-4" />
                   </Button>
                 </li>
