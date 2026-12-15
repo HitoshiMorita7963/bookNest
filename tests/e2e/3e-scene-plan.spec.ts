@@ -114,9 +114,9 @@ test("プロットのマップ：シーン同士をつなげ、プロットと�
   // マップ：本文の順番に並ぶ。シーンを選んで、離れたシーンとつなげる
   await board.getByRole("link", { name: "🗺 マップ" }).click();
   await expect(page).toHaveURL(`${top}/plots`);
-  const map = page.getByRole("img", { name: "シーンのつながりのマップ" });
-  await expect(map.getByRole("button", { name: "3. 扉が開く" })).toBeVisible();
-  await map.getByRole("button", { name: "1. 鍵を拾う" }).click();
+  const map = page.getByRole("group", { name: "シーンのつながりのマップ" });
+  await expect(map.getByRole("button", { name: "3. 扉が開く", exact: true })).toBeVisible();
+  await map.getByRole("button", { name: "1. 鍵を拾う", exact: true }).click();
   const panel = page.getByRole("region", { name: "「鍵を拾う」のつながり" });
   await panel.getByRole("button", { name: "ほかのシーンとつなげる" }).click();
   await panel.getByLabel("つなげる先（マップでタップしても選べます）").selectOption({ label: "3. 扉が開く（第1章）" });
@@ -127,9 +127,28 @@ test("プロットのマップ：シーン同士をつなげ、プロットと�
   await expect(panel.getByRole("listitem")).toContainText("3. 扉が開く");
   await expect(panel.getByRole("listitem")).toContainText("伏線 → 回収：古い鍵");
 
+  // 同じ相手へ、種類の違うつながりも足せる（別の線になる）
+  await panel.getByRole("button", { name: "ほかのシーンとつなげる" }).click();
+  await panel.getByLabel("つなげる先（マップでタップしても選べます）").selectOption({ label: "3. 扉が開く（第1章）" });
+  await panel.getByRole("radio", { name: "対比" }).click();
+  await panel.getByRole("button", { name: "つなげる", exact: true }).click();
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+
+  // つながるシーンだけを並べる（間の「嵐」は隠れる）
+  await page.getByRole("button", { name: "つながる1シーンだけ並べて見る" }).click();
+  await expect(map.getByRole("button", { name: "2. 嵐", exact: true })).toHaveCount(0);
+  await expect(map.getByRole("button", { name: "3. 扉が開く", exact: true })).toContainText("対比");
+  await page.getByRole("button", { name: "すべてのシーンを表示" }).click();
+  await expect(map.getByRole("button", { name: "2. 嵐", exact: true })).toBeVisible();
+  // 種類で絞る
+  await page.getByRole("group", { name: "見るつながりの種類" }).getByRole("button", { name: /伏線/ }).click();
+  await expect(map.getByRole("button", { name: "3. 扉が開く", exact: true })).not.toContainText("対比");
+  await panel.getByRole("button", { name: "「扉が開く」とのつながり（対比）を外す" }).click();
+  await expect(panel.getByRole("listitem")).toHaveCount(1);
+
   // 開き直しても残っている。つなげた先のシーンからも見える
   await page.reload();
-  await map.getByRole("button", { name: "3. 扉が開く" }).click();
+  await map.getByRole("button", { name: "3. 扉が開く", exact: true }).click();
   const panel3 = page.getByRole("region", { name: "「扉が開く」のつながり" });
   await expect(panel3.getByRole("listitem")).toContainText("1. 鍵を拾う");
 
@@ -146,8 +165,8 @@ test("プロットのマップ：シーン同士をつなげ、プロットと�
 
   // 外す
   await page.goto(`${top}/plots`);
-  await map.getByRole("button", { name: "1. 鍵を拾う" }).click();
-  await panel.getByRole("button", { name: "「扉が開く」とのつながりを外す" }).click();
+  await map.getByRole("button", { name: "1. 鍵を拾う", exact: true }).click();
+  await panel.getByRole("button", { name: /「扉が開く」とのつながり（.+）を外す/ }).click();
   await expect(panel.getByRole("listitem")).toHaveCount(0);
 });
 
@@ -190,13 +209,13 @@ test("プロットタブで章・シーンの名前を編集し、削除でき�
 
   // マップからも編集・削除できる
   await board.getByRole("link", { name: "🗺 マップ" }).click();
-  const map = page.getByRole("img", { name: "シーンのつながりのマップ" });
-  await map.getByRole("button", { name: "2. 地図で消すシーン" }).click();
+  const map = page.getByRole("group", { name: "シーンのつながりのマップ" });
+  await map.getByRole("button", { name: "2. 地図で消すシーン", exact: true }).click();
   const panel = page.getByRole("region", { name: "「地図で消すシーン」のつながり" });
   await panel.getByRole("button", { name: "シーン「地図で消すシーン」を削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(map.getByRole("button", { name: /地図で消すシーン/ })).toHaveCount(0);
-  await expect(map.getByRole("button", { name: "1. 灯台の朝" })).toBeVisible();
+  await expect(map.getByRole("button", { name: "1. 灯台の朝", exact: true })).toBeVisible();
 
   // 章を削除する
   await page.goto(`${top}/plots?view=list`);

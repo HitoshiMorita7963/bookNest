@@ -3,6 +3,7 @@
  * - 本文の順番どおりのつながり（一本の糸）は、章・シーンの順番から作る（保存しない）
  * - 作者が足したつながり（伏線→回収・原因→結果 など）は SceneLink に保存する
  */
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { Db } from "@/lib/db";
 import { AppError, NotFoundError } from "@/lib/errors";
@@ -76,7 +77,16 @@ export async function sceneMap(db: Db, projectId: string): Promise<{ chapters: {
   return { chapters: chapters.map((c) => ({ id: c.id, title: c.title })), nodes, links: links.map((l) => ({ ...l, kind: kindOf(l.kind) })) };
 }
 
-/** つながりを足す。同じ2つのシーンのつながりがあれば、種類とメモを書き換える */
+/**
+ * つながりを保存する。向きか種類が違えば別のつながり、向きも種類も同じならメモを書き換える
+ * （upsert だと、DB の索引を取り替える前後のどちらかで必ず失敗するため、探してから保存する）
+ */
+export async function saveSceneLink(db: Db | Prisma.TransactionClient, link: { projectId: string; fromId: string; toId: string; kind: SceneLinkKind; note: string | null }) {
+  const same = await db.sceneLink.findFirst({ where: { fromId: link.fromId, toId: link.toId, kind: link.kind }, select: { id: true } });
+  return same ? db.sceneLink.update({ where: { id: same.id }, data: { note: link.note } }) : db.sceneLink.create({ data: link });
+}
+
+/** つながりを足す。向きか種類が違えば、同じ2つのシーンの間にも何本でも足せる */
 export async function linkScenes(db: Db, input: SceneLinkInput) {
   const data = sceneLinkInputSchema.parse(input);
   if (data.fromId === data.toId) throw new AppError("同じシーンどうしはつなげられません");
@@ -84,14 +94,7 @@ export async function linkScenes(db: Db, input: SceneLinkInput) {
   if (scenes.length !== 2) throw new NotFoundError("シーン");
   const projectId = scenes[0].chapter.projectId;
   if (scenes[1].chapter.projectId !== projectId) throw new AppError("別の作品のシーンとはつなげられません");
-  // 逆向きのつながりがあれば、それを書き換える（2つのシーンの間のつながりは1本にする）
-  const reverse = await db.sceneLink.findUnique({ where: { fromId_toId: { fromId: data.toId, toId: data.fromId } } });
-  if (reverse) await db.sceneLink.delete({ where: { id: reverse.id } });
-  return db.sceneLink.upsert({
-    where: { fromId_toId: { fromId: data.fromId, toId: data.toId } },
-    create: { projectId, fromId: data.fromId, toId: data.toId, kind: data.kind, note: data.note },
-    update: { kind: data.kind, note: data.note },
-  });
+  return saveSceneLink(db, { projectId, fromId: data.fromId, toId: data.toId, kind: data.kind, note: data.note });
 }
 
 export async function unlinkScenes(db: Db, id: string) {

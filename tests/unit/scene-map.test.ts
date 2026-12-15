@@ -30,18 +30,24 @@ describe("プロットのマップ（シーン同士のつながり）", () => {
     expect(b.id).toBeTruthy();
   });
 
-  it("同じ2つのシーンのつながりは1本（逆向きでつなぎ直すと置き換わる）。外す・シーンを消すと消える", async () => {
+  it("向きか種類が違えば別のつながり、どちらも同じならメモを書き換える。外す・シーンを消すと消える", async () => {
     const { p, a, c } = await story();
-    await linkScenes(db, { fromId: a.id, toId: c.id, kind: "伏線" });
+    await linkScenes(db, { fromId: a.id, toId: c.id, kind: "伏線", note: "鍵" });
+    await linkScenes(db, { fromId: a.id, toId: c.id, kind: "伏線", note: "手紙" });
     await linkScenes(db, { fromId: a.id, toId: c.id, kind: "原因" });
     await linkScenes(db, { fromId: c.id, toId: a.id, kind: "回想" });
     let m = await sceneMap(db, p.id);
-    expect(m.links.map((l) => [l.fromId, l.toId, l.kind])).toEqual([[c.id, a.id, "回想"]]);
+    const rows = () => m.links.map((l) => [l.fromId, l.toId, l.kind, l.note]);
+    expect(rows()).toEqual([
+      [a.id, c.id, "伏線", "手紙"],
+      [a.id, c.id, "原因", null],
+      [c.id, a.id, "回想", null],
+    ]);
 
     await unlinkScenes(db, m.links[0].id);
-    expect((await sceneMap(db, p.id)).links).toEqual([]);
+    m = await sceneMap(db, p.id);
+    expect(rows().map((r) => r[2])).toEqual(["原因", "回想"]);
 
-    await linkScenes(db, { fromId: a.id, toId: c.id });
     await deleteScene(db, c.id);
     m = await sceneMap(db, p.id);
     expect(m.links).toEqual([]);
