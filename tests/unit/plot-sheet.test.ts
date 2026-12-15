@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import { db, resetDb } from "./helpers";
+import { createChapter, createCharacter, createProject, createScene } from "@/server/services/novels";
+import { importPlotFile, importPlotSheet, placeNew, plotSheets, readPlotFile } from "@/server/services/plot-sheet";
+import { toXlsx } from "@/server/services/workbook";
+import { parseCsv, parsePlotRows } from "@/lib/plot-sheet";
+import { parsePlan } from "@/lib/plan";
+
+beforeEach(resetDb);
+
+const HEAD = ["章", "シーン", "状態", "何を", "いつ", "どこで", "誰が", "なぜ", "どのように", "感情", "つながり"];
+
+describe("プロットの表を読む", () => {
+  it("1行＝1シーン。章が空なら上と同じ章、シーンが空なら章のプロット", () => {
+    const p = parsePlotRows([
+      HEAD,
+      ["第1章", "", "", "嵐の夜の章"],
+      ["", "灯台にて", "初稿", "灯りをともす", "夜", "灯台", "ハル、ミオ", "約束", "発電機", "ハル：不安・焦り → 決意（灯りが消えて）\nミオ：心配", "伏線 → 旅立ち：父の鍵"],
+      ["", "", "", ""],
+      ["第2章", "旅立ち"],
+    ]);
+    expect(p.errors).toEqual([]);
+    expect(p.chapters.map((c) => [c.title, c.fields.summary, c.scenes.map((s) => s.title)])).toEqual([
+      ["第1章", "嵐の夜の章", ["灯台にて"]],
+      ["第2章", undefined, ["旅立ち"]],
+    ]);
+    const s = p.chapters[0].scenes[0];
+    expect(s).toMatchObject({ row: 3, status: "DRAFT", who: ["ハル", "ミオ"], fields: { summary: "灯りをともす", when: "夜", where: "灯台", why: "約束", how: "発電機" } });
+    expect(s.emotions).toEqual([
+      { name: "ハル", beats: [{ emotions: ["不安", "焦り"], note: "" }, { emotions: ["決意"], note: "灯りが消えて" }] },
+      { name: "ミオ", beats: [{ emotions: ["心配"], note: "" }] },
+    ]);
+    expect(s.links).toEqual([{ kind: "伏線", target: "旅立ち", note: "父の鍵", row: 3 }]);
+  });
+
+  it("列の順番は自由。見出しに説明がついていても読む", () => {
+    const p = parsePlotRows([["シーン名", "感情（1行に1人）", "章"], ["A", "ハル：喜び", "第1章"]]);
+    expect(p.errors).toEqual([]);
+    expect(p.chapters[0].scenes[0].emotions?.[0].name).toBe("ハル");
+  });
+
+  it("誤りは行番号つき", () => {
+    const p = parsePlotRows([HEAD, ["", "A"], ["第1章", "B", "途中"], ["第1章", "B"], ["第1章", "C", "", "", "", "", "", "", "", "ハル 不安"]]);
+    expect(p.errors.map((e) => e.row)).toEqual([2, 3, 4, 5]);
+    expect(parsePlotRows([["名前", "内容"]]).errors[0].message).toContain("見出し");
+  });
+
+  it("CSV：引用符の中の改行・カンマ・\"\" を読む", () => {
+    expect(parseCsv('章,シーン,感情\r\n第1章,"A,B","ハル：不安\nミオ：""期待"""\n')).toEqual([
+      ["章", "シーン", "感情"],
+      ["第1章", "A,B", 'ハル：不安\nミオ："期待"'],
+    ]);
+  });
+
+  it("新しいものを表の位置に入れる", () => {
+    expect(placeNew(["a", "b", "c"], ["a", "x", "b"], new Set(["x"]))).toEqual(["a", "x", "b", "c"]);
+    expect(placeNew(["a", "b"], ["y", "b"], new Set(["y"]))).toEqual(["a", "y", "b"]);
+    expect(placeNew(["a"], ["x", "y"], new Set(["x", "y"]))).toEqual(["a", "x", "y"]);
+  });
+});
+
+describe("プロットの取り込み", () => {
+  async function story() {
+    const p = await createProject(db, { title: "灯台の物語" });
+    const hal = await createCharacter(db, p.id, { name: "ハル" });
+    const ch = await createChapter(db, p.id, { title: "第1章" });
+    const a = await createScene(db, ch.id, { title: "灯台にて", summary: "前の何を", content: "本文", status: "DRAFT" });
+    const b = await createScene(db, ch.id, { title: "翌朝" });
+    return { p, hal, ch, a, b };
+  }
+
+  it("同じ名前は書いたセルだけ上書き、新しいシーンは表の位置に入る、つながりもできる", async () => {
+    const { p, hal, ch, a, b } = await story();
+    const parsed = parsePlotRows([
+      HEAD,
+      ["第1章", "灯台にて", "", "", "嵐の夜", "", "ハル、港の人", "", "", "ハル：不安 → 安堵"],
+      ["第1章", "嵐のあと", "構想", "灯台を降りる", "", "", "", "", "", "", "原因 → 灯台にて"],
+      ["第1章", "翌朝"],
+      ["第2章", "旅立ち", "", "", "", "", "", "", "", "", "伏線 → 第1章 / 翌朝：鍵"],
+    ]);
+    const dry = await importPlotSheet(db, p.id, parsed, { dryRun: true });
+    expect(dry).toMatchObject({ errors: [], chapters: { created: 1, updated: 1 }, scenes: { created: 2, updated: 2 }, links: 2 });
+    expect(dry.warnings.join()).toContain("港の人");
+    expect(await db.scene.count()).toBe(2);
+
+    await importPlotSheet(db, p.id, parsed);
+    const scenes = await db.scene.findMany({ where: { chapterId: ch.id }, orderBy: { position: "asc" } });
+    expect(scenes.map((s) => s.title)).toEqual(["灯台にて", "嵐のあと", "翌朝"]);
+    const lighthouse = scenes[0];
+    expect(lighthouse).toMatchObject({ id: a.id, summary: "前の何を", content: "本文", status: "DRAFT" });
+    const plan = parsePlan(lighthouse.plan);
+    expect(plan).toMatchObject({ when: "嵐の夜", who: { characterIds: [hal.id], others: "港の人" } });
+    expect(plan.emotions[0]).toMatchObject({ characterId: hal.id, beats: [{ emotions: ["不安"] }, { emotions: ["安堵"] }] });
+    expect(scenes[1]).toMatchObject({ status: "OUTLINE", summary: "灯台を降りる" });
+    const links = await db.sceneLink.findMany();
+    expect(links.map((l) => [l.kind, l.toId])).toEqual(expect.arrayContaining([["原因", a.id], ["伏線", b.id]]));
+    const chapters = await db.chapter.findMany({ where: { projectId: p.id }, orderBy: { position: "asc" } });
+    expect(chapters.map((c) => c.title)).toEqual(["第1章", "第2章"]);
+
+    // 同じ表をもう一度取り込んでも増えない
+    await importPlotSheet(db, p.id, parsed);
+    expect(await db.scene.count()).toBe(4);
+    expect(await db.sceneLink.count()).toBe(2);
+  });
+
+  it("つながりの先が見つからなければ、何も保存しない", async () => {
+    const { p } = await story();
+    const parsed = parsePlotRows([HEAD, ["第1章", "新しい", "", "", "", "", "", "", "", "", "回想 → ないシーン"]]);
+    const r = await importPlotSheet(db, p.id, parsed, { dryRun: true });
+    expect(r.errors).toEqual([{ row: 2, message: "つながりの先のシーン「ないシーン」が見つかりません" }]);
+    const csv = Buffer.from(`${HEAD.join(",")}\n第1章,新しい,,,,,,,,,回想 → ないシーン\n`);
+    await expect(importPlotFile(db, p.id, { buf: csv, name: "plot.csv" })).rejects.toThrow("取り込めない行があります");
+    expect(await db.scene.count()).toBe(2);
+  });
+
+  it("書き出した Excel をそのまま取り込める（往復しても変わらない）", async () => {
+    const { p, a, b } = await story();
+    await importPlotSheet(db, p.id, parsePlotRows([HEAD, ["第1章", "灯台にて", "", "", "夜", "", "ハル、港の人", "", "", "ハル：不安・焦り → 決意（灯りが消えて）", "伏線 → 翌朝：鍵"]]));
+    const before = await db.scene.findUniqueOrThrow({ where: { id: a.id } });
+    const xlsx = await toXlsx(await plotSheets(db, p.id));
+    const rows = await readPlotFile(xlsx, "plot.xlsx");
+    expect(rows[0]).toEqual(HEAD);
+    expect(rows[2]).toEqual(["第1章", "灯台にて", "初稿", "前の何を", "夜", "", "ハル、港の人", "", "", "ハル：不安・焦り → 決意（灯りが消えて）", "伏線 → 翌朝：鍵"]);
+    const r = await importPlotFile(db, p.id, { buf: xlsx, name: "plot.xlsx" });
+    expect(r).toMatchObject({ errors: [], chapters: { created: 0 }, scenes: { created: 0, updated: 2 } });
+    const after = await db.scene.findUniqueOrThrow({ where: { id: a.id } });
+    expect(parsePlan(after.plan)).toEqual(parsePlan(before.plan));
+    expect(await db.sceneLink.findFirst({ where: { fromId: a.id, toId: b.id } })).toMatchObject({ kind: "伏線", note: "鍵" });
+  });
+
+  it("Excel で作った表（見出しだけ別の順番）も読める。Shift_JIS の CSV も読める", async () => {
+    const { p } = await story();
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Sheet1");
+    ws.addRow(["シーン", "章", "何を"]);
+    ws.addRow(["新しいシーン", "第1章", "書いたこと"]);
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    expect((await importPlotFile(db, p.id, { buf, name: "a.xlsx" }, { dryRun: true })).scenes).toEqual({ created: 1, updated: 0 });
+
+    // 「章,シーン\n第1章,あ」を Shift_JIS で
+    const sjis = Buffer.from([0x8f, 0xcd, 0x2c, 0x83, 0x56, 0x81, 0x5b, 0x83, 0x93, 0x0a, 0x91, 0xe6, 0x31, 0x8f, 0xcd, 0x2c, 0x82, 0xa0, 0x0a]);
+    const r = await importPlotFile(db, p.id, { buf: sjis, name: "a.csv" }, { dryRun: true });
+    expect(r).toMatchObject({ errors: [], scenes: { created: 1 } });
+  });
+});

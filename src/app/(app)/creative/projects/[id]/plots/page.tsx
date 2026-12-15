@@ -5,6 +5,7 @@ import { EmptyState, SectionTitle } from "@/components/books/bits";
 import { ChapterSheetButton, DeleteItemButton, MoveButtons, PlotSheetButton } from "@/components/creative/project-forms";
 import { PlanBoard } from "@/components/creative/plan-board";
 import { SceneMap } from "@/components/creative/scene-map";
+import { PlotImportButtons } from "@/components/creative/plot-import";
 import { planBoard } from "@/server/services/plan";
 import { sceneMap } from "@/server/services/scene-map";
 import { SceneStatusBadge } from "@/components/creative/bits";
@@ -44,6 +45,7 @@ export default async function PlotsPage({ params, searchParams }: { params: Prom
             </Link>
           ))}
         </nav>
+        <PlotImportButtons projectId={id} />
         {!hasChapters ? (
           <EmptyState icon="📖" title="まだ章がありません" description="「章」から章を追加し、シーンを並べると、プロットを書いたりシーン同士をつなげたりできます。" />
         ) : view === "map" ? (

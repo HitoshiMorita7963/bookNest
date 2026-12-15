@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { toUserError, type ActionResult } from "@/lib/errors";
+import { AppError, toUserError, type ActionResult } from "@/lib/errors";
 import type { ChapterInput, CharacterInput, CreativeNoteInput, LinkInput, PlotInput, ProjectInput, SceneInput, WorldInput } from "@/lib/validators";
 import * as creative from "@/server/services/creative";
 import * as novels from "@/server/services/novels";
 import * as writing from "@/server/services/writing";
 import * as plan from "@/server/services/plan";
 import * as sceneMap from "@/server/services/scene-map";
-import * as projectImport from "@/server/services/project-import";
+import * as plotSheet from "@/server/services/plot-sheet";
 import type { PlanInput } from "@/lib/plan";
 import { syncSheetLater } from "@/server/sheets-sync";
 
@@ -187,17 +187,22 @@ export async function moveItemAction(kind: "character" | "plot" | "chapter" | "s
   return run(() => novels.moveItem(prisma, kind, id, direction === -1 ? -1 : 1));
 }
 
-/* ---------------- 取り込み（インポート） ---------------- */
+/* ---------------- プロットの取り込み（Excel・CSV） ---------------- */
 
+async function plotFile(form: FormData) {
+  const f = form.get("file");
+  if (!(f instanceof File)) throw new AppError("ファイルを選んでください", "VALIDATION");
+  return { buf: Buffer.from(await f.arrayBuffer()), name: f.name };
+}
 /** 取り込む前の確認：保存せずに、何件作る・更新するか と 誤り を返す */
-export async function previewProjectImportAction(projectId: string | null, text: string) {
+export async function previewPlotFileAction(projectId: string, form: FormData) {
   try {
-    return { ok: true as const, data: await projectImport.importProject(prisma, { projectId, text: String(text), dryRun: true }) };
+    return { ok: true as const, data: await plotSheet.importPlotFile(prisma, projectId, await plotFile(form), { dryRun: true }) };
   } catch (e) {
     return toUserError(e);
   }
 }
 /** 取り込む（誤りがあれば保存しない） */
-export async function importProjectAction(projectId: string | null, text: string) {
-  return run(() => projectImport.importProjectStrict(prisma, { projectId, text: String(text) }));
+export async function importPlotFileAction(projectId: string, form: FormData) {
+  return run(async () => plotSheet.importPlotFile(prisma, projectId, await plotFile(form)));
 }
