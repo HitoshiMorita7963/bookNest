@@ -7,6 +7,7 @@ import { PlanBoard } from "@/components/creative/plan-board";
 import { SceneMap } from "@/components/creative/scene-map";
 import { PlotImportButtons } from "@/components/creative/plot-import";
 import { planBoard } from "@/server/services/plan";
+import { parseFlowNotes } from "@/lib/flow-sheet";
 import { sceneMap } from "@/server/services/scene-map";
 import { SceneStatusBadge } from "@/components/creative/bits";
 
@@ -67,26 +68,44 @@ export default async function PlotsPage({ params, searchParams }: { params: Prom
         <EmptyState icon="🧭" title="まだ全体の流れがありません" description="起承転結や大きな出来事の流れを、順番に並べていきましょう。" />
       ) : (
         <ol className="space-y-2">
-          {plots.map((p, i) => (
-            <li key={p.id} className="flex gap-2 rounded-2xl border bg-card p-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">{i + 1}</span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-semibold">{p.title}</p>
-                  <SceneStatusBadge status={p.status} />
+          {plots.map((p, i) => {
+            const n = parseFlowNotes(p.notes);
+            return (
+              <li key={p.id} className="rounded-2xl border bg-card p-3">
+                <div className="flex items-start gap-2">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    {n.chapter ? <p className="text-xs text-muted-foreground">📖 {n.chapter}</p> : null}
+                    <p className="font-semibold">{p.title}</p>
+                    <SceneStatusBadge status={p.status} />
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end sm:flex-row">
+                    <MoveButtons kind="plot" id={p.id} first={i === 0} last={i === plots.length - 1} />
+                    <div className="flex">
+                      <PlotSheetButton projectId={id} plot={{ id: p.id, title: p.title, summary: p.summary ?? "", status: p.status, ...n }} />
+                      <DeleteItemButton kind="plot" id={p.id} label={`プロット「${p.title}」`} />
+                    </div>
+                  </div>
                 </div>
-                {p.summary ? <p className="prose-note mt-1 text-sm text-foreground/85">{p.summary}</p> : null}
-                {p.notes ? <p className="prose-note mt-1 text-xs text-muted-foreground">メモ：{p.notes}</p> : null}
-              </div>
-              <div className="flex shrink-0 flex-col items-end">
-                <MoveButtons kind="plot" id={p.id} first={i === 0} last={i === plots.length - 1} />
-                <div className="flex">
-                  <PlotSheetButton projectId={id} plot={{ id: p.id, title: p.title, summary: p.summary ?? "", status: p.status, notes: p.notes ?? "" }} />
-                  <DeleteItemButton kind="plot" id={p.id} label={`プロット「${p.title}」`} />
-                </div>
-              </div>
-            </li>
-          ))}
+                {/* 文章はボタンの下から、幅いっぱいに出す */}
+                {p.summary ? <p className="prose-note mt-2 text-[15px]">{p.summary}</p> : null}
+                {(
+                  [
+                    ["開示", n.reveal],
+                    ["狙い", n.aim],
+                    ["メモ", n.memo],
+                  ] as const
+                ).map(([label, v]) =>
+                  v ? (
+                    <div key={label} className="mt-2">
+                      <p className="text-xs font-semibold text-primary">{label}</p>
+                      <p className="prose-note text-sm text-foreground/85">{v}</p>
+                    </div>
+                  ) : null,
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
       </section>
