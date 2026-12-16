@@ -14,6 +14,8 @@
 import { SCENE_STATUSES, SCENE_STATUS_LABEL, type SceneStatus } from "@/lib/constants";
 import { SCENE_LINK_KINDS, SCENE_LINK_LABEL, type SceneLinkKind } from "@/lib/scene-links";
 
+/** 取り込む Excel のシート名。想定外のデータを取り込まないよう、この名前のシートだけを読む */
+export const PLOT_SHEET_NAME = "プロット";
 export const PLOT_SHEET_MAX_ROWS = 2000;
 
 export type PlotTextKey = "summary" | "when" | "where" | "why" | "how";
@@ -36,6 +38,11 @@ export const PLOT_SHEET_COLUMNS: { key: ColumnKey; header: string; aliases: stri
 
 const MAX: Record<PlotTextKey, number> = { summary: 10000, when: 500, where: 500, why: 2000, how: 2000 };
 
+/** 表の行番号つきの誤り・お知らせ（row が 0 なら表全体のこと） */
+export interface SheetIssue {
+  row: number;
+  message: string;
+}
 export interface SheetEmotion {
   name: string;
   beats: { emotions: string[]; note: string }[];
@@ -63,12 +70,13 @@ export interface SheetChapter extends SheetItem {
 export interface ParsedPlotSheet {
   chapters: SheetChapter[];
   /** 章・シーンの名前がわからない行。1つでもあれば取り込まない */
-  errors: { row: number; message: string }[];
+  errors: SheetIssue[];
   /** そこだけ飛ばして取り込むもの */
-  warnings: { row: number; message: string }[];
+  warnings: SheetIssue[];
 }
 
-const STATUS = new Map<string, SceneStatus>([
+/** 状態の書き方（画面の名前・英語・言い換え） */
+export const SCENE_STATUS_BY_TEXT = new Map<string, SceneStatus>([
   ...SCENE_STATUSES.map((s) => [SCENE_STATUS_LABEL[s], s] as const),
   ...SCENE_STATUSES.map((s) => [s, s] as const),
   ["構成", "OUTLINE"],
@@ -188,7 +196,7 @@ export function parsePlotRows(rows: string[][]): ParsedPlotSheet {
     if (status) {
       if (!sceneTitle) chapterStatusRows.push(row);
       else {
-        const s = STATUS.get(status);
+        const s = SCENE_STATUS_BY_TEXT.get(status);
         if (s) item.status = s;
         else warn(row, `状態「${status}」はわからないので飛ばします（使えるもの：${SCENE_STATUSES.map((x) => SCENE_STATUS_LABEL[x]).join("・")}）`);
       }
@@ -235,7 +243,6 @@ export function parsePlotRows(rows: string[][]): ParsedPlotSheet {
     }
   });
   if (chapterStatusRows.length) warn(0, `章には状態がないので、章の行の「状態」は使いません（${chapterStatusRows.slice(0, 20).join("・")}行目${chapterStatusRows.length > 20 ? " など" : ""}）`);
-  if (!out.chapters.length && !out.errors.length) err(0, "取り込む行がありません");
   return out;
 }
 

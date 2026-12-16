@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { db, resetDb } from "./helpers";
-import { createChapter, createCharacter, createProject, createScene } from "@/server/services/novels";
+import { createChapter, createCharacter, createPlot, createProject, createScene } from "@/server/services/novels";
 import { importPlotFile, importPlotSheet, placeNew, plotSheets, readPlotFile } from "@/server/services/plot-sheet";
 import { toXlsx } from "@/server/services/workbook";
 import { parseCsv, parsePlotRows } from "@/lib/plot-sheet";
 import { parsePlan } from "@/lib/plan";
+import { parseFlowNotes } from "@/lib/flow-sheet";
 
 beforeEach(resetDb);
 
@@ -149,7 +150,9 @@ describe("プロットの取り込み", () => {
     await importPlotSheet(db, p.id, parsePlotRows([HEAD, ["第1章", "灯台にて", "", "", "夜", "", "ハル、港の人", "", "", "ハル：不安・焦り → 決意（灯りが消えて）", "伏線 → 翌朝：鍵"]]));
     const before = await db.scene.findUniqueOrThrow({ where: { id: a.id } });
     const xlsx = await toXlsx(await plotSheets(db, p.id));
-    const rows = await readPlotFile(xlsx, "plot.xlsx");
+    const { plot, sheets } = await readPlotFile(xlsx, "plot.xlsx");
+    const rows = plot!;
+    expect(sheets).toEqual(["プロット", "メインイベント"]);
     expect(rows[0]).toEqual(HEAD);
     expect(rows[2]).toEqual(["第1章", "灯台にて", "初稿", "前の何を", "夜", "", "ハル、港の人", "", "", "ハル：不安・焦り → 決意（灯りが消えて）", "伏線 → 翌朝：鍵"]);
     const r = await importPlotFile(db, p.id, { buf: xlsx, name: "plot.xlsx" });
@@ -159,14 +162,58 @@ describe("プロットの取り込み", () => {
     expect(await db.sceneLink.findFirst({ where: { fromId: a.id, toId: b.id } })).toMatchObject({ kind: "伏線", note: "鍵" });
   });
 
+  it("「プロット」と「メインイベント」を一緒に取り込む。片方に誤りがあれば両方とも保存しない", async () => {
+    const { p } = await story();
+    const old = await createPlot(db, p.id, { title: "岸を送る", summary: "前の内容", notes: "自分のメモ", status: "DRAFT" });
+    const book = async (events: (string | number)[][]) => {
+      const wb = new ExcelJS.Workbook();
+      const ev = wb.addWorksheet("メインイベント");
+      ev.addRow(["No", "章", "イベント", "起きること", "開示", "狙い（読者にどう思わせるか）"]);
+      events.forEach((r) => ev.addRow(r));
+      const ws = wb.addWorksheet("プロット");
+      ws.addRow(HEAD);
+      ws.addRow(["第1章", "新しいシーン"]);
+      wb.addWorksheet("書き方").addRow(["章", "シーン"]);
+      return { buf: Buffer.from(await wb.xlsx.writeBuffer()), name: "a.xlsx" };
+    };
+    const bad = await book([[1, "第1章", "", "名前がない"]]);
+    expect((await importPlotFile(db, p.id, bad, { dryRun: true })).errors).toEqual([{ row: 2, sheet: "メインイベント", message: "イベントが空です" }]);
+    await expect(importPlotFile(db, p.id, bad)).rejects.toThrow("取り込めない行があります");
+    expect(await db.scene.count()).toBe(2);
+
+    const good = await book([[1, "第1章", "母の死", "遺体を見つける", "・掟\n・帳面", "祖母が怪しい"], [2, "第2章", "岸を送る", "", "室井の誘導"], [3], ["", "", "付録"]]);
+    const r = await importPlotFile(db, p.id, good);
+    expect(r).toMatchObject({ errors: [], scenes: { created: 1 }, events: { created: 2, updated: 1 }, sheets: ["プロット", "メインイベント"], ignored: ["書き方"] });
+    const rows = async () => (await db.plot.findMany({ where: { projectId: p.id }, orderBy: { position: "asc" } })).map((x) => [x.title, x.summary, x.status, parseFlowNotes(x.notes)]);
+    const want = [
+      ["母の死", "遺体を見つける", "IDEA", { memo: "", chapter: "第1章", reveal: "・掟\n・帳面", aim: "祖母が怪しい" }],
+      ["岸を送る", "前の内容", "DRAFT", { memo: "自分のメモ", chapter: "第2章", reveal: "室井の誘導", aim: "" }],
+      ["付録", null, "IDEA", { memo: "", chapter: "", reveal: "", aim: "" }],
+    ];
+    expect(await rows()).toEqual(want);
+    expect((await db.plot.findFirstOrThrow({ where: { title: "岸を送る" } })).id).toBe(old.id);
+
+    // 書き出したものを取り込んでも変わらない
+    const again = await importPlotFile(db, p.id, { buf: await toXlsx(await plotSheets(db, p.id)), name: "b.xlsx" });
+    expect(again).toMatchObject({ errors: [], warnings: [], events: { created: 0, updated: 3 } });
+    expect(await rows()).toEqual(want);
+  });
+
   it("Excel で作った表（見出しだけ別の順番）も読める。Shift_JIS の CSV も読める", async () => {
     const { p } = await story();
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("Sheet1");
+    wb.addWorksheet("メモ").addRow(["シーン", "章"]);
+    const ws = wb.addWorksheet("プロット");
     ws.addRow(["シーン", "章", "何を"]);
     ws.addRow(["新しいシーン", "第1章", "書いたこと"]);
     const buf = Buffer.from(await wb.xlsx.writeBuffer());
     expect((await importPlotFile(db, p.id, { buf, name: "a.xlsx" }, { dryRun: true })).scenes).toEqual({ created: 1, updated: 0 });
+
+    // 「プロット」シートがなければ、ほかのシートは読まずに止める
+    ws.name = "プロット案";
+    const other = Buffer.from(await wb.xlsx.writeBuffer());
+    await expect(importPlotFile(db, p.id, { buf: other, name: "a.xlsx" })).rejects.toThrow("「プロット」「メインイベント」という名前のシートがないので、取り込めません（今のシート：「メモ」「プロット案」）");
+    expect(await db.scene.count()).toBe(2);
 
     // 「章,シーン\n第1章,あ」を Shift_JIS で
     const sjis = Buffer.from([0x8f, 0xcd, 0x2c, 0x83, 0x56, 0x81, 0x5b, 0x83, 0x93, 0x0a, 0x91, 0xe6, 0x31, 0x8f, 0xcd, 0x2c, 0x82, 0xa0, 0x0a]);

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { composeFlowNotes } from "@/lib/flow-sheet";
 import { DeleteEntityButton, EntityForm, EntitySheetButton, type FieldDef } from "./entity-form";
 import {
   CHARACTER_ROLE_SUGGESTIONS,
@@ -153,10 +154,14 @@ export function WorldSheetButton({ projectId, world }: { projectId: string; worl
 const STATUS_OPTIONS = SCENE_STATUSES.map((s) => ({ value: s, label: SCENE_STATUS_LABEL[s] }));
 const PLOT_FIELDS: FieldDef[] = [
   { name: "title", label: "タイトル", required: true, placeholder: "起・承・転・結 / 出会い など" },
-  { name: "summary", label: "概要", type: "textarea", rows: 5 },
+  { name: "chapter", label: "章" },
+  { name: "summary", label: "起きること", type: "textarea", rows: 5 },
+  { name: "reveal", label: "開示（読者にわかること）", type: "textarea", rows: 3 },
+  { name: "aim", label: "狙い（読者にどう思わせるか）", type: "textarea", rows: 3 },
   { name: "status", label: "状態", type: "select", options: STATUS_OPTIONS },
-  { name: "notes", label: "メモ", type: "textarea", rows: 3, advanced: true },
+  { name: "memo", label: "メモ", type: "textarea", rows: 3, advanced: true },
 ];
+/** 章・開示・狙い は、メモ（notes）の中に見出しつきで保存する（lib/flow-sheet.ts） */
 export function PlotSheetButton({ projectId, plot }: { projectId: string; plot?: Values & { id: string } }) {
   return (
     <EntitySheetButton
@@ -165,7 +170,11 @@ export function PlotSheetButton({ projectId, plot }: { projectId: string; plot?:
       buttonLabel="プロット"
       fields={PLOT_FIELDS}
       initial={plot}
-      onSubmit={(v) => savePlotAction(projectId, plot?.id ?? null, v as never)}
+      onSubmit={(v) => {
+        const s = (k: string) => String(v[k] ?? "");
+        const notes = composeFlowNotes({ memo: s("memo"), chapter: s("chapter"), reveal: s("reveal"), aim: s("aim") });
+        return savePlotAction(projectId, plot?.id ?? null, { title: s("title"), summary: s("summary"), status: s("status"), notes } as never);
+      }}
       successMessage={plot ? "プロットを更新しました" : "📋 プロットを追加しました"}
     />
   );

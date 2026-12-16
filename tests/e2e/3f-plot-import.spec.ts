@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import ExcelJS from "exceljs";
 
 /** プロットタブ：Excel・CSV の表（1行＝1シーン）から章・シーンのプロットを取り込み、マップ・5W1H に反映する */
 
@@ -53,6 +54,22 @@ test("CSV からプロットを取り込み、マップと 5W1H に反映され�
   await expect(board).toContainText("灯りをともす");
   await expect(board).toContainText("岬の灯台");
   await expect(board).toContainText("決意");
+
+  // Excel：「プロット」と「メインイベント」（全体の流れ）だけを、まとめて取り込む
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet("メインイベント").addRows([["No", "章", "イベント", "起きること", "開示", "狙い（読者にどう思わせるか）"], [1, "第1章", "灯りが消える", "嵐で停電する", "鍵は父のもの", "不安にさせる"]]);
+  wb.addWorksheet("プロット").addRows([HEAD.split(","), ["第2章", "港の朝"]]);
+  wb.addWorksheet("下書き").addRows([HEAD.split(","), ["第9章", "読まないシーン"]]);
+  await open();
+  await dialog.getByLabel("取り込むファイル").setInputFiles({ name: "plot.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await wb.xlsx.writeBuffer()) });
+  await expect(check).toContainText("読むシート：プロット、メインイベント／読まないシート：下書き");
+  await expect(check).toContainText("全体の流れ：新しく 1");
+  await dialog.getByRole("button", { name: "取り込む", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(board).toContainText("港の朝");
+  await expect(page.getByText("読まないシーン")).toHaveCount(0);
+  const flow = page.getByRole("region", { name: "全体の流れ" });
+  for (const t of ["灯りが消える", "嵐で停電する", "鍵は父のもの", "不安にさせる"]) await expect(flow).toContainText(t);
 
   // 書き出しのリンク
   const dl = page.waitForEvent("download");
