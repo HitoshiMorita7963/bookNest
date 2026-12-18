@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatPages } from "@/lib/manuscript";
 import { FileDown } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { projectToc } from "@/server/services/writing";
@@ -30,9 +31,9 @@ export default async function ChaptersPage({ params }: { params: Promise<{ id: s
             </div>
           }
         >
-          📖 本文{" "}
-          <span className="text-sm font-normal text-muted-foreground">
-            {toc.totalChars.toLocaleString()}字
+          <span className="whitespace-nowrap">📖 本文</span>{" "}
+          <span className="text-sm font-normal whitespace-nowrap text-muted-foreground">
+            {toc.totalChars.toLocaleString()}字{toc.totalLines ? `・${formatPages(toc.totalLines)}` : ""}
           </span>
         </SectionTitle>
         <ProjectToc projectId={id} toc={toc} manage />

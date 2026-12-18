@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatPages } from "@/lib/manuscript";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { Bot, ChevronRight } from "lucide-react";
@@ -69,6 +70,12 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
               <p className="mt-1 text-2xl font-bold tabular-nums">
                 {toc.totalChars.toLocaleString()}
                 <span className="ml-0.5 text-sm font-normal text-muted-foreground">字</span>
+                {toc.totalLines ? (
+                  <span className="ml-3 text-base font-semibold" aria-label="40字×40行の換算">
+                    {formatPages(toc.totalLines)}
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">（40×40）</span>
+                  </span>
+                ) : null}
               </p>
               <p className="text-sm text-muted-foreground">
                 {toc.chapters.length}章・{toc.sceneCount}シーン（本文あり {written}）

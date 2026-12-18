@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, ClipboardList, PenLine } from "lucide-react";
+import { formatPages } from "@/lib/manuscript";
 import { EmptyState } from "@/components/books/bits";
 import { SceneStatusBadge } from "@/components/creative/bits";
 import { MoveButtons, SceneSheetButton } from "@/components/creative/project-forms";
@@ -44,7 +45,9 @@ export function ProjectToc({ projectId, toc, manage = false }: { projectId: stri
             <Link href={`/creative/projects/${projectId}/chapters/${c.id}`} className="min-w-0 flex-1 hover:underline">
               <span className="block truncate font-semibold">{c.title}</span>
             </Link>
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{c.chars.toLocaleString()}字</span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {c.chars.toLocaleString()}字{c.lines ? `・${formatPages(c.lines)}` : ""}
+            </span>
             {manage ? <MoveButtons kind="chapter" id={c.id} first={ci === 0} last={ci === toc.chapters.length - 1} /> : null}
           </div>
           {c.scenes.length ? (

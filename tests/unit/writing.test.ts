@@ -23,7 +23,8 @@ describe("writing", () => {
       ["第1章", 5, [["a", 5], ["b", 0]]],
       ["第2章", 2, [["c", 2]]],
     ]);
-    expect([toc.totalChars, toc.sceneCount]).toEqual([7, 3]);
+    expect([toc.totalChars, toc.totalLines, toc.sceneCount]).toEqual([7, 2, 3]);
+    expect(toc.chapters.map((ch) => ch.lines)).toEqual([1, 1]);
     // 最後に更新した、本文のあるシーンから続きを書く
     expect(toc.resume?.id).toBe(c.id);
   });

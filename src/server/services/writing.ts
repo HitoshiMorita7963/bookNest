@@ -3,7 +3,7 @@
  */
 import type { Db } from "@/lib/db";
 import { AppError, NotFoundError } from "@/lib/errors";
-import { countChars } from "@/lib/manuscript";
+import { countChars, countLines } from "@/lib/manuscript";
 import { sceneContentSchema } from "@/lib/validators";
 import { SCENE_STATUSES } from "@/lib/constants";
 
@@ -14,12 +14,15 @@ export interface TocScene {
   title: string;
   status: string;
   chars: number;
+  lines: number;
   updatedAt: Date;
 }
 export interface TocChapter {
   id: string;
   title: string;
   chars: number;
+  /** 40字で折り返した行数（ページ数の換算に使う） */
+  lines: number;
   scenes: TocScene[];
 }
 
@@ -31,14 +34,14 @@ export async function projectToc(db: Db, projectId: string) {
     select: { id: true, title: true, scenes: { orderBy: ORDER, select: { id: true, title: true, status: true, content: true, updatedAt: true } } },
   });
   const toc: TocChapter[] = chapters.map((c) => {
-    const scenes = c.scenes.map((s) => ({ id: s.id, title: s.title, status: s.status, chars: countChars(s.content ?? ""), updatedAt: s.updatedAt }));
-    return { id: c.id, title: c.title, chars: scenes.reduce((n, s) => n + s.chars, 0), scenes };
+    const scenes = c.scenes.map((s) => ({ id: s.id, title: s.title, status: s.status, chars: countChars(s.content ?? ""), lines: countLines(s.content ?? ""), updatedAt: s.updatedAt }));
+    return { id: c.id, title: c.title, chars: scenes.reduce((n, s) => n + s.chars, 0), lines: scenes.reduce((n, s) => n + s.lines, 0), scenes };
   });
   const all = toc.flatMap((c) => c.scenes.map((s) => ({ ...s, chapterTitle: c.title })));
   // 「続きを書く」：本文のあるシーンのうち最後に更新したもの。まだ本文がなければ最初のシーン
   const written = all.filter((s) => s.chars > 0);
   const resume = written.length ? written.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a)) : (all[0] ?? null);
-  return { chapters: toc, totalChars: toc.reduce((n, c) => n + c.chars, 0), sceneCount: all.length, resume };
+  return { chapters: toc, totalChars: toc.reduce((n, c) => n + c.chars, 0), totalLines: toc.reduce((n, c) => n + c.lines, 0), sceneCount: all.length, resume };
 }
 
 /** 執筆画面：シーン本文と、前後のシーン（章をまたいで本文の順に並べたとき） */

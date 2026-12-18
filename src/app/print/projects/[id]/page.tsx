@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, Download } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { cn } from "@/lib/utils";
-import { manuscriptStats, writtenChapters } from "@/lib/manuscript";
+import { formatPages, manuscriptStats, writtenChapters } from "@/lib/manuscript";
 import { getManuscript } from "@/server/services/manuscript";
 import { Button } from "@/components/ui/button";
 import { PrintButton } from "@/components/manuscript/print-button";
@@ -50,7 +50,7 @@ export default async function ManuscriptPage({ params, searchParams }: { params:
             <div className="min-w-0 flex-1">
               <h1 className="truncate font-bold">📄 原稿を書き出す</h1>
               <p className="text-xs text-muted-foreground" aria-label="原稿の分量">
-                {stats.chapters}章・{stats.scenes}シーン（本文あり {stats.written}）・{stats.chars.toLocaleString()}文字
+                {stats.chapters}章・{stats.scenes}シーン（本文あり {stats.written}）・{stats.chars.toLocaleString()}文字{stats.lines ? `・40字×40行で${formatPages(stats.lines)}` : ""}
               </p>
             </div>
           </div>
