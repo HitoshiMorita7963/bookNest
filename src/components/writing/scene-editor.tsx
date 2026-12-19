@@ -12,9 +12,11 @@ import { NativeSelect } from "@/components/ui/form-controls";
 import { ManuscriptBody } from "@/components/manuscript/manuscript-body";
 import { MANUSCRIPT_CSS } from "@/components/manuscript/manuscript-css";
 import { SCENE_STATUSES, SCENE_STATUS_LABEL, type SceneStatus } from "@/lib/constants";
-import { countChars } from "@/lib/manuscript";
+import { countChars, countLines } from "@/lib/manuscript";
+import { PAGE_FORMATS, formatPages, type PageFormat } from "@/lib/page-format";
 import { cn } from "@/lib/utils";
 import { saveSceneContentAction, setSceneStatusAction } from "@/server/actions/creative";
+import { PageFormatSelect } from "./page-format-select";
 import { AiAssist, type AiInfo, type AiRequest } from "./ai-assist";
 
 interface Neighbor {
@@ -29,6 +31,9 @@ export interface SceneEditorProps {
   prev: Neighbor | null;
   next: Neighbor | null;
   ai: AiInfo;
+  pageFormat: PageFormat;
+  /** ほかのシーンの行数（ページの形ごと）。作品全体のページ数に使う */
+  otherLines: Record<PageFormat, number>;
   /** このシーンのプロット（5W1H・感情）。書きながら見られるようにする */
   plot?: { summary: string; plan: Plan; characters: { id: string; name: string }[] };
 }
@@ -102,7 +107,9 @@ const TOOLS: { label: string; title: string; run: (el: HTMLTextAreaElement) => v
   { label: "――", title: "ダッシュ2つ", run: (el) => wrapSelection(el, "――") },
 ];
 
-export function SceneEditor({ scene, chapter, project, prev, next, ai, plot }: SceneEditorProps) {
+export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, plot }: SceneEditorProps) {
+  const [format, setFormat] = useState(pageFormat);
+  const { cols } = PAGE_FORMATS[format];
   const [showPlot, setShowPlot] = useState(false);
   const router = useRouter();
   const [content, setContent] = useState(scene.content);
@@ -127,6 +134,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, plot }: S
 
   const deferred = useDeferredValue(content);
   const chars = useMemo(() => countChars(deferred), [deferred]);
+  const lines = useMemo(() => countLines(deferred, cols), [deferred, cols]);
   const startChars = useMemo(() => countChars(scene.content), [scene.content]);
 
   const doSave = useCallback(
@@ -434,7 +442,9 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, plot }: S
             placeholder={"　ここに本文を書きます。\n　ルビは |漢字《かんじ》、傍点は 《《強調》》。入力は自動で保存されます。"}
             spellCheck={false}
             autoCapitalize="off"
-            className="mx-auto block h-full min-h-[50dvh] w-full max-w-3xl resize-none bg-transparent px-5 py-6 font-serif text-[17px] leading-[2] outline-none placeholder:text-muted-foreground/60"
+            // 画面が広ければ、選んだ形の字数で折り返す（0.99em はスクロールバーの分。1字には足りない）
+            style={{ maxWidth: `calc(${cols + 0.99}em + 2.5rem)` }}
+            className="mx-auto block h-full min-h-[50dvh] w-full resize-none bg-transparent px-5 py-6 font-serif text-[17px] leading-[2] outline-none placeholder:text-muted-foreground/60"
           />
         ) : (
           <div className="mx-auto max-w-3xl p-4">
@@ -449,6 +459,15 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, plot }: S
       {aiRequest && mode === "write" ? <AiAssist key={`${aiRequest.start}-${aiRequest.end}-${aiRequest.value.length}`} sceneId={scene.id} ai={ai} request={aiRequest} onApply={applyAi} onClose={() => setAiRequest(null)} /> : null}
 
       <footer className="shrink-0 border-t px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto mb-1 flex max-w-3xl flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          <PageFormatSelect initial={pageFormat} onChange={setFormat} />
+          <p aria-label="ページ数">
+            このシーン <span className="font-semibold text-foreground">{formatPages(lines, format)}</span>{" "}
+            <span className="ml-1">
+              全体 <span className="font-semibold text-foreground">{formatPages(lines + otherLines[format], format)}</span>
+            </span>
+          </p>
+        </div>
         <div className="mx-auto flex max-w-3xl items-center gap-1 text-sm">
           <Button variant="ghost" size="sm" disabled={!prev} onClick={() => prev && go(`/write/${prev.id}`)} aria-label={prev ? `前のシーン：${prev.title}` : "前のシーンはありません"} className="min-w-0 max-w-[38%]">
             <ChevronLeft /> <span className="truncate">{prev ? prev.title : "前へ"}</span>

@@ -54,6 +54,30 @@ export function countChars(content: string): number {
   return [...plainLine(content.replace(/\r\n?/g, "\n")).replace(/\s/g, "")].length;
 }
 
+/** 行末にぶら下げてよい文字（行頭に来ないように、前の行の終わりにはみ出させる） */
+const HANG = new Set([..."、。，．,.」』）)】〉》"]);
+
+/**
+ * cols 字で折り返したときの行数。空行も1行。記法は除き、字下げの空白は1字として数える。
+ * 句読点・閉じかっこが行頭に来るときは、前の行にぶら下げる
+ */
+export function countLines(content: string, cols: number): number {
+  if (!content.trim()) return 0;
+  return bodyLines(content).reduce((n, raw) => {
+    const chars = [...plainLine(raw).replace(/\s+$/, "")];
+    let lines = 1;
+    let col = 0;
+    for (const ch of chars) {
+      if (col === cols && !HANG.has(ch)) {
+        lines++;
+        col = 0;
+      }
+      if (col < cols) col++;
+    }
+    return n + lines;
+  }, 0);
+}
+
 export const bodyLines = (content: string) => content.replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, "").split("\n");
 
 /** 本文のあるシーンだけを残す（本文がまだない章は省く） */
@@ -61,10 +85,17 @@ export function writtenChapters(ms: Manuscript): ManuscriptChapter[] {
   return ms.chapters.map((c) => ({ ...c, scenes: c.scenes.filter((s) => s.content.trim()) })).filter((c) => c.scenes.length);
 }
 
-export function manuscriptStats(ms: Manuscript) {
+/** 原稿の分量。lines は cols 字で折り返した行数 */
+export function manuscriptStats(ms: Manuscript, cols: number) {
   const scenes = ms.chapters.flatMap((c) => c.scenes);
   const written = scenes.filter((s) => s.content.trim());
-  return { chapters: ms.chapters.length, scenes: scenes.length, written: written.length, chars: written.reduce((n, s) => n + countChars(s.content), 0) };
+  return {
+    chapters: ms.chapters.length,
+    scenes: scenes.length,
+    written: written.length,
+    chars: written.reduce((n, s) => n + countChars(s.content), 0),
+    lines: written.reduce((n, s) => n + countLines(s.content, cols), 0),
+  };
 }
 
 /**

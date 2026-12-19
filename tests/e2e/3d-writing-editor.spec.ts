@@ -38,6 +38,21 @@ test("執筆画面：目次からシーンを書き、自動保存して、続�
   await saved(page);
   await expect(page.getByLabel("文字数")).toContainText("16字");
 
+  // ページの形を選ぶと、そのページ数になる（再読み込みしても覚えている）
+  await body.fill("あ".repeat(800));
+  await saved(page);
+  const pages = page.getByLabel("ページ数");
+  await expect(pages).toContainText("このシーン 0.5ページ");
+  await page.getByLabel("ページの形").selectOption("40x30");
+  await expect(pages).toContainText("このシーン 0.7ページ");
+  await page.getByLabel("ページの形").selectOption("20x20");
+  await expect(pages).toContainText("このシーン 2.0枚 全体 2.0枚");
+  await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "booknest-page-format")?.value).toBe("20x20");
+  await page.reload();
+  await expect(pages).toContainText("このシーン 2.0枚");
+  await body.fill("　灯台の灯りが、海を照らしていた。");
+  await saved(page);
+
   // 記法ボタン：選んだ語にルビを振る（カーソルは《》の中）
   await body.evaluate((el: HTMLTextAreaElement) => {
     const i = el.value.indexOf("灯台");
