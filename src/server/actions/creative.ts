@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { PAGE_FORMAT_COOKIE, parsePageFormat } from "@/lib/page-format";
 import { prisma } from "@/lib/db";
 import { AppError, toUserError, type ActionResult } from "@/lib/errors";
 import type { ChapterInput, CharacterInput, CreativeNoteInput, LinkInput, PlotInput, ProjectInput, SceneInput, WorldInput } from "@/lib/validators";
@@ -146,6 +148,10 @@ export async function saveSceneContentAction(id: string, content: string, baseUp
   } catch (e) {
     return toUserError(e);
   }
+}
+/** ページの形（40字×40行など）をこの端末に覚える。cookie を変えると、ほかの画面の古い表示も捨てられる */
+export async function setPageFormatAction(format: string) {
+  (await cookies()).set(PAGE_FORMAT_COOKIE, parsePageFormat(format), { path: "/", sameSite: "lax", maxAge: 365 * 86400 });
 }
 /**
  * 章・シーンのプロット（5W1H と人物の感情）の自動保存。

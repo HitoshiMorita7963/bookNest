@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, ClipboardList, PenLine } from "lucide-react";
-import { formatPages } from "@/lib/manuscript";
+import { formatPages, type PageFormat } from "@/lib/page-format";
 import { EmptyState } from "@/components/books/bits";
 import { SceneStatusBadge } from "@/components/creative/bits";
 import { MoveButtons, SceneSheetButton } from "@/components/creative/project-forms";
@@ -33,7 +33,7 @@ export function ResumeCard({ toc }: { toc: Toc }) {
  * manage のときは章・シーンの並べ替えボタンを出す（「本文」タブ）。
  * 各シーンの 📋 から、そのシーンのプロット（5W1H・感情）を開く。
  */
-export function ProjectToc({ projectId, toc, manage = false }: { projectId: string; toc: Toc; manage?: boolean }) {
+export function ProjectToc({ projectId, toc, format, manage = false }: { projectId: string; toc: Toc; format: PageFormat; manage?: boolean }) {
   if (!toc.chapters.length) {
     return <EmptyState icon="📖" title="まだ章がありません" description="「第1章　出会い」のように章を作り、その中にシーンを並べて書いていきます。" />;
   }
@@ -46,7 +46,7 @@ export function ProjectToc({ projectId, toc, manage = false }: { projectId: stri
               <span className="block truncate font-semibold">{c.title}</span>
             </Link>
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {c.chars.toLocaleString()}字{c.lines ? `・${formatPages(c.lines)}` : ""}
+              {c.chars.toLocaleString()}字{c.lines ? `・${formatPages(c.lines, format)}` : ""}
             </span>
             {manage ? <MoveButtons kind="chapter" id={c.id} first={ci === 0} last={ci === toc.chapters.length - 1} /> : null}
           </div>

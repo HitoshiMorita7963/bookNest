@@ -4,6 +4,7 @@
 import type { Db } from "@/lib/db";
 import { AppError, NotFoundError } from "@/lib/errors";
 import { countChars, countLines } from "@/lib/manuscript";
+import { PAGE_FORMATS, PAGE_FORMAT_KEYS, type PageFormat } from "@/lib/page-format";
 import { sceneContentSchema } from "@/lib/validators";
 import { SCENE_STATUSES } from "@/lib/constants";
 
@@ -21,20 +22,20 @@ export interface TocChapter {
   id: string;
   title: string;
   chars: number;
-  /** 40字で折り返した行数（ページ数の換算に使う） */
+  /** 1行の字数で折り返した行数（ページ数の換算に使う） */
   lines: number;
   scenes: TocScene[];
 }
 
-/** 作品の目次：章ごとのシーンと文字数、最後に書いていたシーン */
-export async function projectToc(db: Db, projectId: string) {
+/** 作品の目次：章ごとのシーンと文字数、最後に書いていたシーン。行数は cols 字で折り返して数える */
+export async function projectToc(db: Db, projectId: string, cols: number) {
   const chapters = await db.chapter.findMany({
     where: { projectId },
     orderBy: ORDER,
     select: { id: true, title: true, scenes: { orderBy: ORDER, select: { id: true, title: true, status: true, content: true, updatedAt: true } } },
   });
   const toc: TocChapter[] = chapters.map((c) => {
-    const scenes = c.scenes.map((s) => ({ id: s.id, title: s.title, status: s.status, chars: countChars(s.content ?? ""), lines: countLines(s.content ?? ""), updatedAt: s.updatedAt }));
+    const scenes = c.scenes.map((s) => ({ id: s.id, title: s.title, status: s.status, chars: countChars(s.content ?? ""), lines: countLines(s.content ?? "", cols), updatedAt: s.updatedAt }));
     return { id: c.id, title: c.title, chars: scenes.reduce((n, s) => n + s.chars, 0), lines: scenes.reduce((n, s) => n + s.lines, 0), scenes };
   });
   const all = toc.flatMap((c) => c.scenes.map((s) => ({ ...s, chapterTitle: c.title })));
@@ -52,8 +53,11 @@ export async function sceneForWriting(db: Db, sceneId: string) {
   });
   if (!s) return null;
   const projectId = s.chapter.project.id;
-  const order = await db.chapter.findMany({ where: { projectId }, orderBy: ORDER, select: { title: true, scenes: { orderBy: ORDER, select: { id: true, title: true } } } });
-  const flat = order.flatMap((c) => c.scenes.map((x) => ({ ...x, chapterTitle: c.title })));
+  const order = await db.chapter.findMany({ where: { projectId }, orderBy: ORDER, select: { title: true, scenes: { orderBy: ORDER, select: { id: true, title: true, content: true } } } });
+  const flat = order.flatMap((c) => c.scenes.map((x) => ({ id: x.id, title: x.title, chapterTitle: c.title })));
+  // ほかのシーンの行数（作品全体のページ数用）。形を切り替えてもすぐ出せるよう、すべての形の分を数えておく
+  const others = order.flatMap((c) => c.scenes).filter((x) => x.id !== s.id);
+  const otherLines = Object.fromEntries(PAGE_FORMAT_KEYS.map((k) => [k, others.reduce((n, x) => n + countLines(x.content ?? "", PAGE_FORMATS[k].cols), 0)])) as Record<PageFormat, number>;
   const i = flat.findIndex((x) => x.id === s.id);
   return {
     id: s.id,
@@ -63,6 +67,7 @@ export async function sceneForWriting(db: Db, sceneId: string) {
     updatedAt: s.updatedAt,
     chapter: { id: s.chapter.id, title: s.chapter.title },
     project: s.chapter.project,
+    otherLines,
     prev: i > 0 ? flat[i - 1] : null,
     next: i >= 0 && i < flat.length - 1 ? flat[i + 1] : null,
   };

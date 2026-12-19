@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { db, resetDb } from "./helpers";
-import { countChars, countLines, formatPages, manuscriptFileName, toPages, manuscriptText, parseInline, plainLine, type Manuscript } from "@/lib/manuscript";
+import { formatPages, parsePageFormat } from "@/lib/page-format";
+import { countChars, countLines, manuscriptFileName, manuscriptText, parseInline, plainLine, type Manuscript } from "@/lib/manuscript";
 import { getManuscript, manuscriptDocx } from "@/server/services/manuscript";
 
 beforeEach(resetDb);
@@ -29,18 +30,19 @@ describe("manuscript notation", () => {
     expect(countChars("　|灯台守《とうだいもり》は\n\n《《ひとり》》。")).toBe(8);
   });
 
-  it("counts lines and pages at 40 characters × 40 lines", () => {
+  it("counts lines and pages in each page format", () => {
     const a40 = "あ".repeat(40);
-    expect(countLines("")).toBe(0);
+    expect(countLines("", 40)).toBe(0);
     // 40字ちょうどは1行、41字は2行。空行も1行。ルビは親文字だけ数える
-    expect(countLines(`${a40}\n${a40}い\n\n|灯台《とうだい》`)).toBe(5);
+    expect(countLines(`${a40}\n${a40}い\n\n|灯台《とうだい》`, 40)).toBe(5);
     // 句読点・閉じかっこは行頭に来ないよう、前の行にぶら下げる
-    expect(countLines(`${a40}。」\n${a40}。い`)).toBe(3);
+    expect(countLines(`${a40}。」\n${a40}。い`, 40)).toBe(3);
     // 前後の空行は数えない
-    expect(countLines("\n\nあ\n\n")).toBe(1);
-    expect([toPages(40), toPages(41), toPages(800)]).toEqual([1, 1.1, 20]);
-    expect(formatPages(41)).toBe("1.1ページ");
-    expect(formatPages(80)).toBe("2.0ページ");
+    expect(countLines("\n\nあ\n\n", 40)).toBe(1);
+    // 原稿用紙は20字で折り返す
+    expect(countLines(`${a40}い`, 20)).toBe(3);
+    expect([formatPages(40, "40x40"), formatPages(41, "40x40"), formatPages(40, "40x30"), formatPages(22, "20x20")]).toEqual(["1.0ページ", "1.1ページ", "1.4ページ", "1.1枚"]);
+    expect([parsePageFormat("20x20"), parsePageFormat("toString"), parsePageFormat(undefined)]).toEqual(["20x20", "40x40", "40x40"]);
   });
 
   it("makes a safe file name", () => {

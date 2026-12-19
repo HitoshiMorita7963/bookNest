@@ -18,7 +18,7 @@ async function project() {
 describe("writing", () => {
   it("lists the table of contents with character counts and where to resume", async () => {
     const { p, c } = await project();
-    const toc = await projectToc(db, p.id);
+    const toc = await projectToc(db, p.id, 40);
     expect(toc.chapters.map((ch) => [ch.title, ch.chars, ch.scenes.map((s) => [s.title, s.chars])])).toEqual([
       ["第1章", 5, [["a", 5], ["b", 0]]],
       ["第2章", 2, [["c", 2]]],
@@ -31,10 +31,10 @@ describe("writing", () => {
 
   it("starts from the first scene when nothing is written yet, and handles an empty project", async () => {
     const p = await db.novelProject.create({ data: { title: "空" } });
-    expect((await projectToc(db, p.id)).resume).toBeNull();
+    expect((await projectToc(db, p.id, 40)).resume).toBeNull();
     const ch = await db.chapter.create({ data: { projectId: p.id, title: "一" } });
     const s = await db.scene.create({ data: { chapterId: ch.id, title: "最初" } });
-    expect((await projectToc(db, p.id)).resume?.id).toBe(s.id);
+    expect((await projectToc(db, p.id, 40)).resume?.id).toBe(s.id);
   });
 
   it("finds the previous and next scenes across chapters", async () => {
@@ -42,6 +42,9 @@ describe("writing", () => {
     const mid = await sceneForWriting(db, b.id);
     expect([mid?.prev?.id, mid?.next?.id, mid?.next?.chapterTitle]).toEqual([a.id, c.id, "第2章"]);
     expect((await sceneForWriting(db, a.id))?.prev).toBeNull();
+    // ほかのシーンの行数：a は1行、c は1行
+    expect(mid?.otherLines).toEqual({ "40x40": 2, "40x30": 2, "20x20": 2 });
+    expect((await sceneForWriting(db, a.id))?.otherLines["20x20"]).toBe(1);
     expect((await sceneForWriting(db, c.id))?.next).toBeNull();
     expect(await sceneForWriting(db, "nope")).toBeNull();
   });

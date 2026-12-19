@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { formatPages } from "@/lib/manuscript";
+import { PAGE_FORMATS, formatPages } from "@/lib/page-format";
+import { currentPageFormat } from "@/server/page-format";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { Bot, ChevronRight } from "lucide-react";
@@ -21,7 +22,8 @@ export const metadata = { title: "小説プロジェクト" };
  */
 export default async function ProjectOverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [p, refs, timeline, toc] = await Promise.all([getProject(prisma, id), projectReferences(prisma, id), projectTimeline(prisma, id), projectToc(prisma, id)]);
+  const pageFormat = await currentPageFormat();
+  const [p, refs, timeline, toc] = await Promise.all([getProject(prisma, id), projectReferences(prisma, id), projectTimeline(prisma, id), projectToc(prisma, id, PAGE_FORMATS[pageFormat].cols)]);
   if (!p) notFound();
   const base = `/creative/projects/${p.id}`;
   const scenes = toc.chapters.flatMap((c) => c.scenes);
@@ -71,9 +73,9 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
                 {toc.totalChars.toLocaleString()}
                 <span className="ml-0.5 text-sm font-normal text-muted-foreground">字</span>
                 {toc.totalLines ? (
-                  <span className="ml-3 text-base font-semibold" aria-label="40字×40行の換算">
-                    {formatPages(toc.totalLines)}
-                    <span className="ml-1 text-xs font-normal text-muted-foreground">（40×40）</span>
+                  <span className="ml-3 text-base font-semibold">
+                    {formatPages(toc.totalLines, pageFormat)}
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">（{PAGE_FORMATS[pageFormat].label}）</span>
                   </span>
                 ) : null}
               </p>

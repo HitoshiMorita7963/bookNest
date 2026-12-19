@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { formatPages } from "@/lib/manuscript";
+import { PAGE_FORMATS, formatPages } from "@/lib/page-format";
+import { currentPageFormat } from "@/server/page-format";
 import { FileDown } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { projectToc } from "@/server/services/writing";
 import { SectionTitle } from "@/components/books/bits";
 import { ChapterSheetButton } from "@/components/creative/project-forms";
+import { PageFormatSelect } from "@/components/writing/page-format-select";
 import { ProjectToc, ResumeCard } from "@/components/writing/project-toc";
 import { Button } from "@/components/ui/button";
 
@@ -12,7 +14,8 @@ export const metadata = { title: "本文" };
 
 export default async function ChaptersPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const toc = await projectToc(prisma, id);
+  const format = await currentPageFormat();
+  const toc = await projectToc(prisma, id, PAGE_FORMATS[format].cols);
   return (
     <div className="space-y-4">
       <ResumeCard toc={toc} />
@@ -33,10 +36,18 @@ export default async function ChaptersPage({ params }: { params: Promise<{ id: s
         >
           <span className="whitespace-nowrap">📖 本文</span>{" "}
           <span className="text-sm font-normal whitespace-nowrap text-muted-foreground">
-            {toc.totalChars.toLocaleString()}字{toc.totalLines ? `・${formatPages(toc.totalLines)}` : ""}
+            {toc.totalChars.toLocaleString()}字
           </span>
         </SectionTitle>
-        <ProjectToc projectId={id} toc={toc} manage />
+        {toc.totalLines ? (
+          <div className="mb-2 flex items-center gap-2 text-sm">
+            <PageFormatSelect initial={format} />
+            <span className="text-muted-foreground">
+              で全体 <span className="font-semibold text-foreground tabular-nums">{formatPages(toc.totalLines, format)}</span>
+            </span>
+          </div>
+        ) : null}
+        <ProjectToc projectId={id} toc={toc} format={format} manage />
       </section>
     </div>
   );
