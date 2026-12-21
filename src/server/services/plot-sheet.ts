@@ -49,7 +49,7 @@ export const PLOT_FILE_MAX_BYTES = 5_000_000;
 /* ---------------- ファイルを読む ---------------- */
 
 /** CSV の文字コード：UTF-8 でなければ Shift_JIS（Excel の「CSV」で保存したもの） */
-function decodeText(buf: Buffer): string {
+export function decodeText(buf: Buffer): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buf);
   } catch {
@@ -57,7 +57,7 @@ function decodeText(buf: Buffer): string {
   }
 }
 
-function cellText(c: ExcelJS.Cell): string {
+export function cellText(c: ExcelJS.Cell): string {
   const v = c.value;
   if (v === null || v === undefined) return "";
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -78,7 +78,7 @@ export interface PlotFileRows {
   ignored: string[];
 }
 
-function sheetRows(ws: ExcelJS.Worksheet): string[][] {
+export function sheetRows(ws: ExcelJS.Worksheet): string[][] {
   const rows: string[][] = [];
   ws.eachRow({ includeEmpty: true }, (r, n) => {
     const cells: string[] = [];

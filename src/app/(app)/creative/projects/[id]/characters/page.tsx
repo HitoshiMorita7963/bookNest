@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { EmptyState, SectionTitle } from "@/components/books/bits";
 import { CharacterSheetButton, DeleteItemButton, MoveButtons, RelationshipSheetButton } from "@/components/creative/project-forms";
 import { CharacterMapClient as CharacterMap } from "@/components/creative/character-map-client";
+import { CharacterImportButtons } from "@/components/creative/character-import";
 
 export const metadata = { title: "人物" };
 
@@ -17,6 +18,7 @@ export default async function CharactersPage({ params }: { params: Promise<{ id:
     <div className="space-y-8">
       <section>
         <SectionTitle action={<CharacterSheetButton projectId={id} />}>👤 人物 <span className="text-sm font-normal text-muted-foreground">{chars.length}人</span></SectionTitle>
+        <CharacterImportButtons projectId={id} />
         {chars.length === 0 ? (
           <EmptyState icon="👤" title="まだ人物がいません" description="主人公から書き始めてみましょう。名前と役割だけで追加できます。" />
         ) : (

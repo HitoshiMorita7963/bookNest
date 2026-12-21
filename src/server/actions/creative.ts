@@ -12,6 +12,7 @@ import * as writing from "@/server/services/writing";
 import * as plan from "@/server/services/plan";
 import * as sceneMap from "@/server/services/scene-map";
 import * as plotSheet from "@/server/services/plot-sheet";
+import * as characterSheet from "@/server/services/character-sheet";
 import * as contest from "@/server/services/contest";
 import * as storyTimeline from "@/server/services/story-timeline";
 import type { PlanInput } from "@/lib/plan";
@@ -259,4 +260,15 @@ export async function previewPlotFileAction(projectId: string, form: FormData) {
 /** 取り込む（誤りがあれば保存しない） */
 export async function importPlotFileAction(projectId: string, form: FormData) {
   return run(async () => plotSheet.importPlotFile(prisma, projectId, await plotFile(form)));
+}
+/* ---------------- 人物の取り込み（Excel・CSV） ---------------- */
+export async function previewCharacterFileAction(projectId: string, form: FormData) {
+  try {
+    return { ok: true as const, data: await characterSheet.importCharacterFile(prisma, projectId, await plotFile(form), { dryRun: true }) };
+  } catch (e) {
+    return toUserError(e);
+  }
+}
+export async function importCharacterFileAction(projectId: string, form: FormData) {
+  return run(async () => characterSheet.importCharacterFile(prisma, projectId, await plotFile(form)));
 }
