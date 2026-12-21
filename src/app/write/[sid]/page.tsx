@@ -14,9 +14,14 @@ export default async function WritePage({ params }: { params: Promise<{ sid: str
   const { sid } = await params;
   const [s, ai, pageFormat] = await Promise.all([sceneForWriting(prisma, sid), aiAvailable(prisma), currentPageFormat()]);
   if (!s) notFound();
-  const [row, characters] = await Promise.all([
+  const [row, characters, world] = await Promise.all([
     prisma.scene.findUnique({ where: { id: s.id }, select: { summary: true, plan: true } }),
-    prisma.character.findMany({ where: { projectId: s.project.id }, select: { id: true, name: true } }),
+    prisma.character.findMany({
+      where: { projectId: s.project.id },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      select: { id: true, name: true, role: true, age: true, appearance: true, personality: true, speechStyle: true, goal: true },
+    }),
+    prisma.worldSetting.findMany({ where: { projectId: s.project.id }, orderBy: { createdAt: "asc" }, select: { id: true, title: true, category: true, content: true } }),
   ]);
   return (
     <SceneEditor
@@ -29,8 +34,9 @@ export default async function WritePage({ params }: { params: Promise<{ sid: str
       next={s.next}
       ai={{ ready: ai.ok, reason: ai.reason, providerLabel: aiConfig().providerLabel }}
       pageFormat={pageFormat}
+      codex={{ characters, world }}
       otherLines={s.otherLines}
-      plot={{ summary: row?.summary ?? "", plan: parsePlan(row?.plan), characters }}
+      plot={{ summary: row?.summary ?? "", plan: parsePlan(row?.plan), characters: characters.map((c) => ({ id: c.id, name: c.name })) }}
     />
   );
 }

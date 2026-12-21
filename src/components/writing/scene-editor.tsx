@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
+import { AlertTriangle, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
 import { PlanSummary } from "@/components/creative/plan-board";
 import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { saveSceneContentAction, setSceneStatusAction } from "@/server/actions/creative";
 import { PageFormatSelect } from "./page-format-select";
 import { ProofreadPanel } from "./proofread-panel";
+import { CodexPanel } from "./codex-panel";
+import type { Codex } from "@/lib/codex";
 import { ReadAloudBar, useReadAloud } from "./read-aloud";
 import { AiAssist, type AiInfo, type AiRequest } from "./ai-assist";
 
@@ -34,6 +36,8 @@ export interface SceneEditorProps {
   next: Neighbor | null;
   ai: AiInfo;
   pageFormat: PageFormat;
+  /** 作品の人物・世界観（本文に出てくるものを「設定」パネルに出す） */
+  codex: Codex;
   /** ほかのシーンの行数（ページの形ごと）。作品全体のページ数に使う */
   otherLines: Record<PageFormat, number>;
   /** このシーンのプロット（5W1H・感情）。書きながら見られるようにする */
@@ -170,7 +174,8 @@ const TOOLS: { label: string; title: string; run: (el: HTMLTextAreaElement) => v
   { label: "――", title: "ダッシュ2つ", run: (el) => wrapSelection(el, "――") },
 ];
 
-export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, plot }: SceneEditorProps) {
+export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, codex, plot }: SceneEditorProps) {
+  const [codexOpen, setCodexOpen] = useState(false);
   const [format, setFormat] = useState(pageFormat);
   const { cols } = PAGE_FORMATS[format];
   const [showPlot, setShowPlot] = useState(false);
@@ -378,6 +383,9 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
               </option>
             ))}
           </NativeSelect>
+          <Button variant={codexOpen ? "secondary" : "ghost"} size="icon-sm" aria-label="本文に出てくる人物・世界観の設定" aria-expanded={codexOpen} onClick={() => setCodexOpen((v) => !v)}>
+            <BookUser />
+          </Button>
           {plot ? (
             <Button variant={showPlot ? "secondary" : "ghost"} size="icon-sm" aria-label="このシーンのプロット" aria-expanded={showPlot} onClick={() => setShowPlot((v) => !v)}>
               <ClipboardList />
@@ -534,7 +542,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         </div>
       ) : null}
 
-      <main className="min-h-0 flex-1 overflow-auto">
+      <div className="flex min-h-0 flex-1">
+        <main className="min-h-0 min-w-0 flex-1 overflow-auto">
         {mode === "write" ? (
           <textarea
             ref={area}
@@ -564,6 +573,10 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           </div>
         )}
       </main>
+        {/* 設定：広い画面では本文の横に出す */}
+        {codexOpen ? <CodexPanel codex={codex} content={content} projectId={project.id} onClose={() => setCodexOpen(false)} onOpen={(href) => void go(href)} className="hidden w-80 shrink-0 border-l lg:block" /> : null}
+      </div>
+      {codexOpen ? <CodexPanel codex={codex} content={content} projectId={project.id} onClose={() => setCodexOpen(false)} onOpen={(href) => void go(href)} className="max-h-[45dvh] shrink-0 border-t lg:hidden" /> : null}
 
       {reader.reading ? <ReadAloudBar reader={reader} /> : null}
       {proof && mode === "write" ? (

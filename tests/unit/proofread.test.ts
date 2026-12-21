@@ -89,3 +89,15 @@ describe("read aloud", () => {
     expect(speechChunks(t, t.indexOf("言った")).map((c) => c.speech)).toEqual(["と言った。", "朝だ"]);
   });
 });
+
+describe("codex", () => {
+  it("lists characters and world settings that appear in the text, in order", async () => {
+    const { codexInText } = await import("@/lib/codex");
+    const ch = (id: string, name: string) => ({ id, name, role: null, age: null, appearance: null, personality: null, speechStyle: null, goal: null });
+    const r = codexInText("ミオは灯台へ。ハルが待つ灯台。", {
+      characters: [ch("h", "ハル"), ch("m", "ミオ"), ch("x", "空"), ch("n", "ナギ")],
+      world: [{ id: "w", title: "灯台", category: "地理", content: "" }],
+    });
+    expect(r.map((x) => [x.id, x.count])).toEqual([["m", 1], ["w", 2], ["h", 1]]);
+  });
+});
