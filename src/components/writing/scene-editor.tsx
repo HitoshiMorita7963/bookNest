@@ -44,6 +44,19 @@ type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 /** 入力が止まってから保存するまでの時間 */
 const AUTOSAVE_MS = 1200;
 const draftKey = (id: string) => `booknest:scene-draft:${id}`;
+const VERTICAL_KEY = "booknest:write-vertical";
+function readPref(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writePref(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
 
 /** 保存できなかったときのために、書いている本文をこの端末にも退避しておく */
 function readDraft(id: string): { content: string; at: number } | null {
@@ -102,17 +115,26 @@ function selectAndReveal(el: HTMLTextAreaElement, start: number, end: number) {
   el.focus({ preventScroll: true });
   el.setSelectionRange(start, end);
   const cs = getComputedStyle(el);
+  const vertical = cs.writingMode.startsWith("vertical");
   const mirror = document.createElement("div");
-  for (const p of ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "paddingTop", "paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth", "boxSizing"] as const) mirror.style[p] = cs[p];
-  Object.assign(mirror.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word", width: `${el.clientWidth}px`, top: "0", left: "-9999px" });
+  for (const p of ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight", "boxSizing", "writingMode"] as const) mirror.style[p] = cs[p];
+  Object.assign(mirror.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word", top: "0", left: "-9999px" });
+  // 横書きは幅をそろえて高さを、縦書きは高さをそろえて幅を測る
+  if (vertical) mirror.style.height = `${el.clientHeight}px`;
+  else mirror.style.width = `${el.clientWidth}px`;
   mirror.textContent = el.value.slice(0, start) + "\u200b";
   document.body.append(mirror);
-  const top = mirror.scrollHeight;
+  const reach = vertical ? mirror.scrollWidth : mirror.scrollHeight;
   mirror.remove();
+  if (vertical) {
+    // 縦書きは右から左へ進む（scrollLeft は左へ行くほどマイナス）
+    el.scrollLeft = -Math.max(0, reach - el.clientWidth / 3);
+    return;
+  }
   // パネルを開いていると、テキスト欄より外側の枠のほうが低いことがある。見えている高さで合わせる
   const box = el.parentElement;
   const visible = box ? Math.min(el.clientHeight, box.clientHeight) : el.clientHeight;
-  const want = Math.max(0, top - visible / 3);
+  const want = Math.max(0, reach - visible / 3);
   el.scrollTop = want;
   // テキスト欄が端まで行ききったら、残りは外側の枠でスクロールする
   if (box) box.scrollTop = want - el.scrollTop;
@@ -151,7 +173,12 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const [status, setStatus] = useState(scene.status);
   const [save, setSave] = useState<SaveState>("saved");
   const [mode, setMode] = useState<"write" | "preview">("write");
-  const [vertical, setVertical] = useState(false);
+  // 縦書き：書く画面・プレビューの両方。この端末に覚える（ブラウザだけで描画するので localStorage を直接読める）
+  const [vertical, setVerticalState] = useState(() => readPref(VERTICAL_KEY) === "1");
+  const setVertical = (v: boolean) => {
+    setVerticalState(v);
+    writePref(VERTICAL_KEY, v ? "1" : "0");
+  };
   const [conflict, setConflict] = useState<{ content: string; updatedAt: string } | null>(null);
   // 前回この端末で保存しきれなかった下書きがあれば知らせる（ブラウザだけで描画するので localStorage を直接読める）
   const [aiRequest, setAiRequest] = useState<AiRequest | null>(null);
@@ -403,11 +430,16 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
                 {t.label}
               </button>
             ))
-          ) : (
-            <button type="button" aria-pressed={vertical} onClick={() => setVertical((v) => !v)} className={cn("h-8 shrink-0 rounded-lg border px-2.5 text-sm", vertical ? "border-primary bg-primary/10 text-primary" : "bg-card")}>
-              縦書き
-            </button>
-          )}
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={vertical}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => setVertical(!vertical)}
+            className={cn("h-8 shrink-0 rounded-lg border px-2.5 text-sm", vertical ? "border-primary bg-primary/10 text-primary" : "bg-card")}
+          >
+            縦書き
+          </button>
         </div>
       </header>
 
@@ -495,8 +527,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
             placeholder={"　ここに本文を書きます。\n　ルビは |漢字《かんじ》、傍点は 《《強調》》。入力は自動で保存されます。"}
             spellCheck={false}
             autoCapitalize="off"
-            // 画面が広ければ、選んだ形の字数で折り返す（0.99em はスクロールバーの分。1字には足りない）
-            style={{ maxWidth: `calc(${cols + 0.99}em + 2.5rem)` }}
+            // 画面が広ければ（縦書きなら高ければ）、選んだ形の字数で折り返す（0.99em はスクロールバーの分。1字には足りない）
+            style={vertical ? { writingMode: "vertical-rl", maxHeight: `calc(${cols + 0.99}em + 3rem)` } : { maxWidth: `calc(${cols + 0.99}em + 2.5rem)` }}
             className="mx-auto block h-full min-h-[50dvh] w-full resize-none bg-transparent px-5 py-6 font-serif text-[17px] leading-[2] outline-none placeholder:text-muted-foreground/60"
           />
         ) : (
