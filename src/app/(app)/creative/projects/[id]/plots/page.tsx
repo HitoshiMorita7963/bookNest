@@ -8,7 +8,8 @@ import { SceneMap } from "@/components/creative/scene-map";
 import { PlotImportButtons } from "@/components/creative/plot-import";
 import { planBoard } from "@/server/services/plan";
 import { parseFlowNotes } from "@/lib/flow-sheet";
-import { sceneMap } from "@/server/services/scene-map";
+import { foreshadowThreads, sceneMap } from "@/server/services/scene-map";
+import { ForeshadowList } from "@/components/creative/foreshadow-list";
 import { SceneStatusBadge } from "@/components/creative/bits";
 
 export const metadata = { title: "プロット" };
@@ -16,17 +17,18 @@ export const metadata = { title: "プロット" };
 /**
  * プロットタブ
  * - マップ：シーンを本文の順番（一本の糸）に並べ、伏線・回想などのつながりを線でつなぐ
+ * - 伏線：マップの「伏線」のつながりを一覧にし、回収できているかを見る
  * - 5W1H：章・シーンごとに 5W1H と人物の感情の流れを書く（open のシーンを開いておく）
  * - 全体の流れ：起承転結などの大きな流れ（これまでのプロット項目）
  */
 export default async function PlotsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; open?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const view = sp.view === "list" || sp.open ? "list" : "map";
+  const view = sp.view === "list" || sp.open ? "list" : sp.view === "threads" ? "threads" : "map";
   const [plots, board, map] = await Promise.all([
     prisma.plot.findMany({ where: { projectId: id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     view === "list" ? planBoard(prisma, id) : null,
-    view === "map" ? sceneMap(prisma, id) : null,
+    view !== "list" ? sceneMap(prisma, id) : null,
   ]);
   const base = `/creative/projects/${id}/plots`;
   const hasChapters = view === "list" ? board!.chapters.length > 0 : map!.chapters.length > 0;
@@ -39,6 +41,7 @@ export default async function PlotsPage({ params, searchParams }: { params: Prom
             [
               ["map", "🗺 マップ", base],
               ["list", "📝 5W1H・感情", `${base}?view=list`],
+              ["threads", "🧵 伏線", `${base}?view=threads`],
             ] as const
           ).map(([v, label, href]) => (
             <Link key={v} href={href} aria-current={view === v ? "page" : undefined} className={cn("rounded-full px-4 py-1.5", view === v ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-accent")}>
@@ -49,6 +52,8 @@ export default async function PlotsPage({ params, searchParams }: { params: Prom
         <PlotImportButtons projectId={id} />
         {!hasChapters ? (
           <EmptyState icon="📖" title="まだ章がありません" description="「章」から章を追加し、シーンを並べると、プロットを書いたりシーン同士をつなげたりできます。" />
+        ) : view === "threads" ? (
+          <ForeshadowList threads={foreshadowThreads(map!)} />
         ) : view === "map" ? (
           map!.nodes.length ? (
             <SceneMap projectId={id} nodes={map!.nodes} links={map!.links} />

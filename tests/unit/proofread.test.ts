@@ -101,3 +101,19 @@ describe("codex", () => {
     expect(r.map((x) => [x.id, x.count])).toEqual([["m", 1], ["w", 2], ["h", 1]]);
   });
 });
+
+describe("foreshadow threads", () => {
+  it("orders threads by the planting scene and tells their state", async () => {
+    const { foreshadowThreads } = await import("@/server/services/scene-map");
+    const node = (id: string, order: number, chars: number) => ({ id, title: id, status: "IDEA", chapterId: "c", chapterTitle: "第1章", chapterIndex: 0, order, summary: "", chars, who: [] });
+    const nodes = [node("a", 0, 10), node("b", 1, 10), node("c", 2, 0), node("d", 3, 0)];
+    const link = (id: string, fromId: string, toId: string, kind = "伏線" as const) => ({ id, fromId, toId, kind, note: null });
+    const r = foreshadowThreads({ nodes, links: [link("4", "c", "d"), link("1", "a", "b"), link("2", "a", "c"), link("3", "b", "a"), { ...link("5", "a", "d"), kind: "回想" as const }] });
+    expect(r.map((t) => [t.id, t.state])).toEqual([
+      ["1", "done"],
+      ["2", "waiting"],
+      ["3", "reversed"],
+      ["4", "unwritten"],
+    ]);
+  });
+});
