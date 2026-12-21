@@ -53,6 +53,19 @@ test("執筆画面：目次からシーンを書き、自動保存して、続�
   await body.fill("　灯台の灯りが、海を照らしていた。");
   await saved(page);
 
+  // 校正：アプリ内のチェックが出て、押すと本文のその場所を選ぶ。AI が未設定なら AI の校正は使えない
+  await body.fill("　静かな夜だった。彼は静かに窓を開けた。");
+  await saved(page);
+  await page.getByRole("button", { name: "校正", exact: true }).click();
+  const proof = page.getByRole("region", { name: "校正" });
+  await expect(proof).toContainText("AIの校正（誤字・脱字・文法・比喩）は使えません");
+  await proof.getByRole("list", { name: "アプリ内のチェック" }).getByRole("button", { name: /「静か」が近くでくり返されています/ }).click();
+  await expect.poll(() => body.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("静か");
+  await proof.getByRole("button", { name: "校正パネルを閉じる" }).click();
+  await expect(proof).toHaveCount(0);
+  await body.fill("　灯台の灯りが、海を照らしていた。");
+  await saved(page);
+
   // 記法ボタン：選んだ語にルビを振る（カーソルは《》の中）
   await body.evaluate((el: HTMLTextAreaElement) => {
     const i = el.value.indexOf("灯台");

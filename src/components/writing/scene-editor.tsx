@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles, SpellCheck2 } from "lucide-react";
 import { PlanSummary } from "@/components/creative/plan-board";
 import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { PAGE_FORMATS, formatPages, type PageFormat } from "@/lib/page-format";
 import { cn } from "@/lib/utils";
 import { saveSceneContentAction, setSceneStatusAction } from "@/server/actions/creative";
 import { PageFormatSelect } from "./page-format-select";
+import { ProofreadPanel } from "./proofread-panel";
 import { AiAssist, type AiInfo, type AiRequest } from "./ai-assist";
 
 interface Neighbor {
@@ -83,6 +84,40 @@ function wrapSelection(el: HTMLTextAreaElement, before: string, after = "", back
   const caret = sel ? a + text.length - back : a + before.length;
   el.setSelectionRange(caret, caret);
 }
+/** 本文の start〜end を text に置き換える。execCommand を使うと「元に戻す」が効く */
+function replaceRange(el: HTMLTextAreaElement, start: number, end: number, text: string) {
+  el.focus();
+  el.setSelectionRange(start, end);
+  if (!document.execCommand?.("insertText", false, text)) {
+    el.setRangeText(text, start, end, "end");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+/**
+ * 本文の start〜end を選び、その場所が見えるようにスクロールする。
+ * テキスト欄はカーソルの位置まで自分でスクロールしないことがあるので、同じ形の見えない箱で高さを測る
+ */
+function selectAndReveal(el: HTMLTextAreaElement, start: number, end: number) {
+  el.focus({ preventScroll: true });
+  el.setSelectionRange(start, end);
+  const cs = getComputedStyle(el);
+  const mirror = document.createElement("div");
+  for (const p of ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "paddingTop", "paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth", "boxSizing"] as const) mirror.style[p] = cs[p];
+  Object.assign(mirror.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word", width: `${el.clientWidth}px`, top: "0", left: "-9999px" });
+  mirror.textContent = el.value.slice(0, start) + "\u200b";
+  document.body.append(mirror);
+  const top = mirror.scrollHeight;
+  mirror.remove();
+  // パネルを開いていると、テキスト欄より外側の枠のほうが低いことがある。見えている高さで合わせる
+  const box = el.parentElement;
+  const visible = box ? Math.min(el.clientHeight, box.clientHeight) : el.clientHeight;
+  const want = Math.max(0, top - visible / 3);
+  el.scrollTop = want;
+  // テキスト欄が端まで行ききったら、残りは外側の枠でスクロールする
+  if (box) box.scrollTop = want - el.scrollTop;
+}
+
 /** カーソルのある行の頭に全角スペースを入れる（すでにあれば何もしない） */
 function indentLine(el: HTMLTextAreaElement) {
   el.focus();
@@ -120,6 +155,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const [conflict, setConflict] = useState<{ content: string; updatedAt: string } | null>(null);
   // 前回この端末で保存しきれなかった下書きがあれば知らせる（ブラウザだけで描画するので localStorage を直接読める）
   const [aiRequest, setAiRequest] = useState<AiRequest | null>(null);
+  const [proof, setProof] = useState(false);
+  const names = useMemo(() => plot?.characters.map((c) => c.name) ?? [], [plot]);
   const [draft, setDraft] = useState<{ content: string; at: number } | null>(() => {
     const d = readDraft(scene.id);
     return d && d.content !== scene.content ? d : null;
@@ -227,6 +264,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   function openAi() {
     const el = area.current;
     if (!el) return;
+    setProof(false);
     setAiRequest({ start: el.selectionStart, end: el.selectionEnd, value: el.value });
   }
 
@@ -334,6 +372,21 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
               className={cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-sm", aiRequest ? "border-primary bg-primary text-primary-foreground" : "border-primary/40 bg-primary/5 text-primary hover:bg-primary/10")}
             >
               <Sparkles className="size-3.5" /> AI
+            </button>
+          ) : null}
+          {mode === "write" ? (
+            <button
+              type="button"
+              title="校正：繰り返し・文末・誤り・表記（AIで誤字・文法・比喩も）"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setAiRequest(null);
+                setProof((v) => !v);
+              }}
+              aria-expanded={proof}
+              className={cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-sm", proof ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
+            >
+              <SpellCheck2 className="size-3.5" /> 校正
             </button>
           ) : null}
           {mode === "write" ? (
@@ -456,6 +509,18 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         )}
       </main>
 
+      {proof && mode === "write" ? (
+        <ProofreadPanel
+          sceneId={scene.id}
+          ai={ai}
+          content={content}
+          names={names}
+          getSelection={() => ({ start: area.current?.selectionStart ?? 0, end: area.current?.selectionEnd ?? 0 })}
+          onSelect={(start, end) => area.current && selectAndReveal(area.current, start, end)}
+          onReplace={(start, end, text) => area.current && replaceRange(area.current, start, end, text)}
+          onClose={() => setProof(false)}
+        />
+      ) : null}
       {aiRequest && mode === "write" ? <AiAssist key={`${aiRequest.start}-${aiRequest.end}-${aiRequest.value.length}`} sceneId={scene.id} ai={ai} request={aiRequest} onApply={applyAi} onClose={() => setAiRequest(null)} /> : null}
 
       <footer className="shrink-0 border-t px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
