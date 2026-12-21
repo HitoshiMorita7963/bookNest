@@ -1,16 +1,20 @@
 import { prisma } from "@/lib/db";
 import { EmptyState, SectionTitle } from "@/components/books/bits";
-import { DeleteItemButton, WorldSheetButton } from "@/components/creative/project-forms";
+import { DeleteItemButton, TermRuleSheetButton, WorldSheetButton } from "@/components/creative/project-forms";
 import { WORLD_CATEGORIES } from "@/lib/constants";
 
 export const metadata = { title: "世界観" };
 
 export default async function WorldPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const items = await prisma.worldSetting.findMany({ where: { projectId: id }, orderBy: { createdAt: "asc" }, include: { _count: { select: { links: true } } } });
+  const [items, rules] = await Promise.all([
+    prisma.worldSetting.findMany({ where: { projectId: id }, orderBy: { createdAt: "asc" }, include: { _count: { select: { links: true } } } }),
+    prisma.termRule.findMany({ where: { projectId: id }, orderBy: { createdAt: "asc" } }),
+  ]);
   const order = new Map(WORLD_CATEGORIES.map((c, i) => [c, i]));
   const groups = [...new Set(items.map((w) => w.category))].sort((a, b) => (order.get(a as never) ?? 99) - (order.get(b as never) ?? 99));
   return (
+    <div className="space-y-8">
     <section>
       <SectionTitle action={<WorldSheetButton projectId={id} />}>🌍 世界観・設定</SectionTitle>
       {items.length === 0 ? (
@@ -40,5 +44,30 @@ export default async function WorldPage({ params }: { params: Promise<{ id: stri
         </div>
       )}
     </section>
+    <section aria-label="表記の決まり">
+      <SectionTitle action={<TermRuleSheetButton projectId={id} />}>📏 表記の決まり</SectionTitle>
+      <p className="-mt-2 mb-3 text-sm text-muted-foreground">「ひとり → 一人」のように決めておくと、執筆画面の「校正」で、決まりと違う書き方を知らせます。</p>
+      {rules.length === 0 ? (
+        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">まだ決まりがありません。人物名・地名の書き方や、漢字とひらがなの使い分けを登録できます。</p>
+      ) : (
+        <ul className="divide-y rounded-2xl border bg-card">
+          {rules.map((r) => (
+            <li key={r.id} className="flex items-start gap-2 p-3">
+              <div className="min-w-0 flex-1 text-sm">
+                <p>
+                  <span className="text-muted-foreground line-through decoration-muted-foreground/50">{r.variants.split("\n").join("、")}</span>
+                  <span className="mx-1.5 text-muted-foreground">→</span>
+                  <span className="font-semibold">{r.preferred}</span>
+                </p>
+                {r.note ? <p className="text-xs text-muted-foreground">{r.note}</p> : null}
+              </div>
+              <TermRuleSheetButton projectId={id} rule={{ id: r.id, preferred: r.preferred, variants: r.variants.split("\n").join("、"), note: r.note ?? "" }} />
+              <DeleteItemButton kind="term" id={r.id} label={`表記の決まり「${r.preferred}」`} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+    </div>
   );
 }

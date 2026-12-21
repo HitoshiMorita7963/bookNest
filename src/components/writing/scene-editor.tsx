@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles } from "lucide-react";
+import { AlertTriangle, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, History, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
 import { PlanSummary } from "@/components/creative/plan-board";
 import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,12 @@ import { PAGE_FORMATS, formatPages, type PageFormat } from "@/lib/page-format";
 import { cn } from "@/lib/utils";
 import { saveSceneContentAction, setSceneStatusAction } from "@/server/actions/creative";
 import { PageFormatSelect } from "./page-format-select";
+import { ProofreadPanel } from "./proofread-panel";
+import { CodexPanel } from "./codex-panel";
+import { SnapshotPanel } from "./snapshot-panel";
+import type { Codex } from "@/lib/codex";
+import type { TermRuleLite } from "@/lib/proofread";
+import { ReadAloudBar, useReadAloud } from "./read-aloud";
 import { AiAssist, type AiInfo, type AiRequest } from "./ai-assist";
 
 interface Neighbor {
@@ -32,6 +38,10 @@ export interface SceneEditorProps {
   next: Neighbor | null;
   ai: AiInfo;
   pageFormat: PageFormat;
+  /** 作品の人物・世界観（本文に出てくるものを「設定」パネルに出す） */
+  codex: Codex;
+  /** 作品の表記の決まり（校正で使う） */
+  terms: TermRuleLite[];
   /** ほかのシーンの行数（ページの形ごと）。作品全体のページ数に使う */
   otherLines: Record<PageFormat, number>;
   /** このシーンのプロット（5W1H・感情）。書きながら見られるようにする */
@@ -43,6 +53,19 @@ type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 /** 入力が止まってから保存するまでの時間 */
 const AUTOSAVE_MS = 1200;
 const draftKey = (id: string) => `booknest:scene-draft:${id}`;
+const VERTICAL_KEY = "booknest:write-vertical";
+function readPref(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writePref(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
 
 /** 保存できなかったときのために、書いている本文をこの端末にも退避しておく */
 function readDraft(id: string): { content: string; at: number } | null {
@@ -83,6 +106,54 @@ function wrapSelection(el: HTMLTextAreaElement, before: string, after = "", back
   const caret = sel ? a + text.length - back : a + before.length;
   el.setSelectionRange(caret, caret);
 }
+/** 本文の start〜end を text に置き換える。execCommand を使うと「元に戻す」が効く */
+function replaceRange(el: HTMLTextAreaElement, start: number, end: number, text: string) {
+  el.focus();
+  el.setSelectionRange(start, end);
+  if (!document.execCommand?.("insertText", false, text)) {
+    el.setRangeText(text, start, end, "end");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+/**
+ * 本文の start〜end を選び、その場所が見えるようにスクロールする。
+ * テキスト欄はカーソルの位置まで自分でスクロールしないことがあるので、同じ形の見えない箱で高さを測る
+ */
+function selectAndReveal(el: HTMLTextAreaElement, start: number, end: number) {
+  el.focus({ preventScroll: true });
+  el.setSelectionRange(start, end);
+  reveal(el, start);
+}
+
+/** 本文の start の位置が見えるようにスクロールする（選ばない・キーボードを出さない） */
+function reveal(el: HTMLTextAreaElement, start: number) {
+  const cs = getComputedStyle(el);
+  const vertical = cs.writingMode.startsWith("vertical");
+  const mirror = document.createElement("div");
+  for (const p of ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight", "boxSizing", "writingMode"] as const) mirror.style[p] = cs[p];
+  Object.assign(mirror.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word", top: "0", left: "-9999px" });
+  // 横書きは幅をそろえて高さを、縦書きは高さをそろえて幅を測る
+  if (vertical) mirror.style.height = `${el.clientHeight}px`;
+  else mirror.style.width = `${el.clientWidth}px`;
+  mirror.textContent = el.value.slice(0, start) + "\u200b";
+  document.body.append(mirror);
+  const reach = vertical ? mirror.scrollWidth : mirror.scrollHeight;
+  mirror.remove();
+  if (vertical) {
+    // 縦書きは右から左へ進む（scrollLeft は左へ行くほどマイナス）
+    el.scrollLeft = -Math.max(0, reach - el.clientWidth / 3);
+    return;
+  }
+  // パネルを開いていると、テキスト欄より外側の枠のほうが低いことがある。見えている高さで合わせる
+  const box = el.parentElement;
+  const visible = box ? Math.min(el.clientHeight, box.clientHeight) : el.clientHeight;
+  const want = Math.max(0, reach - visible / 3);
+  el.scrollTop = want;
+  // テキスト欄が端まで行ききったら、残りは外側の枠でスクロールする
+  if (box) box.scrollTop = want - el.scrollTop;
+}
+
 /** カーソルのある行の頭に全角スペースを入れる（すでにあれば何もしない） */
 function indentLine(el: HTMLTextAreaElement) {
   el.focus();
@@ -107,7 +178,8 @@ const TOOLS: { label: string; title: string; run: (el: HTMLTextAreaElement) => v
   { label: "――", title: "ダッシュ2つ", run: (el) => wrapSelection(el, "――") },
 ];
 
-export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, plot }: SceneEditorProps) {
+export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, codex, terms, plot }: SceneEditorProps) {
+  const [codexOpen, setCodexOpen] = useState(false);
   const [format, setFormat] = useState(pageFormat);
   const { cols } = PAGE_FORMATS[format];
   const [showPlot, setShowPlot] = useState(false);
@@ -116,10 +188,22 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const [status, setStatus] = useState(scene.status);
   const [save, setSave] = useState<SaveState>("saved");
   const [mode, setMode] = useState<"write" | "preview">("write");
-  const [vertical, setVertical] = useState(false);
+  // 縦書き：書く画面・プレビューの両方。この端末に覚える（ブラウザだけで描画するので localStorage を直接読める）
+  const [vertical, setVerticalState] = useState(() => readPref(VERTICAL_KEY) === "1");
+  const setVertical = (v: boolean) => {
+    setVerticalState(v);
+    writePref(VERTICAL_KEY, v ? "1" : "0");
+  };
   const [conflict, setConflict] = useState<{ content: string; updatedAt: string } | null>(null);
   // 前回この端末で保存しきれなかった下書きがあれば知らせる（ブラウザだけで描画するので localStorage を直接読める）
   const [aiRequest, setAiRequest] = useState<AiRequest | null>(null);
+  const [proof, setProof] = useState(false);
+  const [history, setHistory] = useState(false);
+  const reader = useReadAloud({
+    onSentence: (c) => area.current && reveal(area.current, c.start),
+    onStop: (pos) => area.current?.setSelectionRange(pos, pos),
+  });
+  const names = useMemo(() => plot?.characters.map((c) => c.name) ?? [], [plot]);
   const [draft, setDraft] = useState<{ content: string; at: number } | null>(() => {
     const d = readDraft(scene.id);
     return d && d.content !== scene.content ? d : null;
@@ -194,6 +278,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   }, [doSave]);
 
   function onChange(value: string) {
+    // 書き直すと読む位置がずれるので、読み上げは止める
+    if (reader.reading) reader.stop();
     contentRef.current = value;
     setContent(value);
     writeDraft(scene.id, value);
@@ -227,6 +313,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   function openAi() {
     const el = area.current;
     if (!el) return;
+    setProof(false);
     setAiRequest({ start: el.selectionStart, end: el.selectionEnd, value: el.value });
   }
 
@@ -301,6 +388,12 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
               </option>
             ))}
           </NativeSelect>
+          <Button variant={codexOpen ? "secondary" : "ghost"} size="icon-sm" aria-label="本文に出てくる人物・世界観の設定" aria-expanded={codexOpen} onClick={() => setCodexOpen((v) => !v)}>
+            <BookUser />
+          </Button>
+          <Button variant={history ? "secondary" : "ghost"} size="icon-sm" aria-label="本文の版（前の本文と見比べる・戻す）" aria-expanded={history} onClick={() => setHistory((v) => !v)}>
+            <History />
+          </Button>
           {plot ? (
             <Button variant={showPlot ? "secondary" : "ghost"} size="icon-sm" aria-label="このシーンのプロット" aria-expanded={showPlot} onClick={() => setShowPlot((v) => !v)}>
               <ClipboardList />
@@ -337,6 +430,21 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
             </button>
           ) : null}
           {mode === "write" ? (
+            <button
+              type="button"
+              title="校正：繰り返し・文末・誤り・表記（AIで誤字・文法・比喩も）"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setAiRequest(null);
+                setProof((v) => !v);
+              }}
+              aria-expanded={proof}
+              className={cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-sm", proof ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
+            >
+              <SpellCheck2 className="size-3.5" /> 校正
+            </button>
+          ) : null}
+          {mode === "write" ? (
             TOOLS.map((t) => (
               <button
                 key={t.label}
@@ -350,11 +458,28 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
                 {t.label}
               </button>
             ))
-          ) : (
-            <button type="button" aria-pressed={vertical} onClick={() => setVertical((v) => !v)} className={cn("h-8 shrink-0 rounded-lg border px-2.5 text-sm", vertical ? "border-primary bg-primary/10 text-primary" : "bg-card")}>
-              縦書き
+          ) : null}
+          {mode === "write" ? (
+            <button
+              type="button"
+              title="カーソルの位置から読み上げる"
+              aria-pressed={reader.reading}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => (reader.reading ? reader.stop() : area.current && reader.start(content, area.current.selectionStart))}
+              className={cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-sm", reader.reading ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
+            >
+              <Volume2 className="size-3.5" /> 読み上げ
             </button>
-          )}
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={vertical}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => setVertical(!vertical)}
+            className={cn("h-8 shrink-0 rounded-lg border px-2.5 text-sm", vertical ? "border-primary bg-primary/10 text-primary" : "bg-card")}
+          >
+            縦書き
+          </button>
         </div>
       </header>
 
@@ -425,7 +550,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         </div>
       ) : null}
 
-      <main className="min-h-0 flex-1 overflow-auto">
+      <div className="flex min-h-0 flex-1">
+        <main className="min-h-0 min-w-0 flex-1 overflow-auto">
         {mode === "write" ? (
           <textarea
             ref={area}
@@ -442,8 +568,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
             placeholder={"　ここに本文を書きます。\n　ルビは |漢字《かんじ》、傍点は 《《強調》》。入力は自動で保存されます。"}
             spellCheck={false}
             autoCapitalize="off"
-            // 画面が広ければ、選んだ形の字数で折り返す（0.99em はスクロールバーの分。1字には足りない）
-            style={{ maxWidth: `calc(${cols + 0.99}em + 2.5rem)` }}
+            // 画面が広ければ（縦書きなら高ければ）、選んだ形の字数で折り返す（0.99em はスクロールバーの分。1字には足りない）
+            style={vertical ? { writingMode: "vertical-rl", maxHeight: `calc(${cols + 0.99}em + 3rem)` } : { maxWidth: `calc(${cols + 0.99}em + 2.5rem)` }}
             className="mx-auto block h-full min-h-[50dvh] w-full resize-none bg-transparent px-5 py-6 font-serif text-[17px] leading-[2] outline-none placeholder:text-muted-foreground/60"
           />
         ) : (
@@ -455,7 +581,42 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           </div>
         )}
       </main>
+        {/* 設定：広い画面では本文の横に出す */}
+        {codexOpen ? <CodexPanel codex={codex} content={content} projectId={project.id} onClose={() => setCodexOpen(false)} onOpen={(href) => void go(href)} className="hidden w-80 shrink-0 border-l lg:block" /> : null}
+      </div>
+      {codexOpen ? <CodexPanel codex={codex} content={content} projectId={project.id} onClose={() => setCodexOpen(false)} onOpen={(href) => void go(href)} className="max-h-[45dvh] shrink-0 border-t lg:hidden" /> : null}
 
+      {history ? (
+        <SnapshotPanel
+          sceneId={scene.id}
+          content={content}
+          flush={flush}
+          onRestore={(text) => {
+            setMode("write");
+            // 書く画面に戻してから入れ替える（元に戻す〔Ctrl+Z〕で取り消せるように、テキスト欄への入力として入れる）
+            requestAnimationFrame(() => {
+              const el = area.current;
+              if (el) replaceRange(el, 0, el.value.length, text);
+              else onChange(text);
+            });
+          }}
+          onClose={() => setHistory(false)}
+        />
+      ) : null}
+      {reader.reading ? <ReadAloudBar reader={reader} /> : null}
+      {proof && mode === "write" ? (
+        <ProofreadPanel
+          sceneId={scene.id}
+          ai={ai}
+          content={content}
+          names={names}
+          terms={terms}
+          getSelection={() => ({ start: area.current?.selectionStart ?? 0, end: area.current?.selectionEnd ?? 0 })}
+          onSelect={(start, end) => area.current && selectAndReveal(area.current, start, end)}
+          onReplace={(start, end, text) => area.current && replaceRange(area.current, start, end, text)}
+          onClose={() => setProof(false)}
+        />
+      ) : null}
       {aiRequest && mode === "write" ? <AiAssist key={`${aiRequest.start}-${aiRequest.end}-${aiRequest.value.length}`} sceneId={scene.id} ai={ai} request={aiRequest} onApply={applyAi} onClose={() => setAiRequest(null)} /> : null}
 
       <footer className="shrink-0 border-t px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">

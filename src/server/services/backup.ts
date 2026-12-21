@@ -43,6 +43,9 @@ const TABLES = [
   "chapter",
   "scene",
   "sceneLink",
+  "sceneSnapshot",
+  "termRule",
+  "contest",
   "creativeKnowledge",
   "creativeKnowledgeCategory",
   "creativeKnowledgeTag",
@@ -135,7 +138,7 @@ export async function exportCsv(db: Db, type: "books" | "records" | "quotes"): P
 }
 
 /* ---------------- インポート ---------------- */
-const DATE_KEYS = /(At|^date)$/;
+const DATE_KEYS = /(At|^date|^deadline)$/;
 function revive(row: Row): Row {
   const out: Row = {};
   for (const [k, v] of Object.entries(row)) {
@@ -209,7 +212,7 @@ async function plan(db: Db, f: BackupFile): Promise<Plan> {
   }
   counts.book = { total: books.length, duplicate: dupBooks };
 
-  for (const table of ["readingRecord", "readingSession", "readingGoal", "quote", "knowledgeNote", "readingPath", "creativeNote", "novelProject", "character", "characterRelationship", "worldSetting", "plot", "chapter", "scene", "creativeKnowledge", "creativeKnowledgeRelation", "creativeKnowledgeReference", "creativeKnowledgeSource", "creativeLink", "aIConversation", "aIMessage"] as const) {
+  for (const table of ["readingRecord", "readingSession", "readingGoal", "quote", "knowledgeNote", "readingPath", "creativeNote", "novelProject", "character", "characterRelationship", "worldSetting", "plot", "chapter", "scene", "sceneLink", "sceneSnapshot", "termRule", "contest", "creativeKnowledge", "creativeKnowledgeRelation", "creativeKnowledgeReference", "creativeKnowledgeSource", "creativeLink", "aIConversation", "aIMessage"] as const) {
     const rows = t[table] ?? [];
     const existing = new Set((await delegate(db, table).findMany()).map((r) => String(r.id)));
     let dup = 0;
@@ -263,6 +266,10 @@ const FK: Partial<Record<Table, Record<string, string>>> = {
   plot: { projectId: "novelProject" },
   chapter: { projectId: "novelProject" },
   scene: { chapterId: "chapter" },
+  sceneLink: { projectId: "novelProject", fromId: "scene", toId: "scene" },
+  sceneSnapshot: { sceneId: "scene" },
+  termRule: { projectId: "novelProject" },
+  contest: { projectId: "novelProject" },
   creativeKnowledgeCategory: { knowledgeId: "creativeKnowledge" },
   creativeKnowledgeTag: { knowledgeId: "creativeKnowledge", tagId: "tag" },
   creativeKnowledgeRelation: { fromId: "creativeKnowledge", toId: "creativeKnowledge" },

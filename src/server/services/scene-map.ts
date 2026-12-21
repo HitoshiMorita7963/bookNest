@@ -103,3 +103,33 @@ export async function unlinkScenes(db: Db, id: string) {
   await db.sceneLink.delete({ where: { id } });
   return l;
 }
+
+/* ---------------- 伏線の一覧 ---------------- */
+
+export type ThreadState = "done" | "waiting" | "unwritten" | "reversed";
+export const THREAD_STATE_LABEL: Record<ThreadState, string> = { done: "回収済み", waiting: "回収待ち", unwritten: "未執筆", reversed: "順番が逆" };
+export interface ForeshadowThread {
+  id: string;
+  note: string | null;
+  from: SceneMapNode;
+  to: SceneMapNode;
+  state: ThreadState;
+}
+
+/**
+ * マップの「伏線」のつながりを、伏線のシーンの本文の順に並べる。
+ * 状態：回収のシーンが前にある → 順番が逆／伏線のシーンが未執筆 → 未執筆／回収のシーンが未執筆 → 回収待ち／両方書いた → 回収済み
+ */
+export function foreshadowThreads(map: { nodes: SceneMapNode[]; links: SceneMapLink[] }): ForeshadowThread[] {
+  const byId = new Map(map.nodes.map((n) => [n.id, n]));
+  return map.links
+    .filter((l) => l.kind === "伏線")
+    .flatMap((l) => {
+      const from = byId.get(l.fromId);
+      const to = byId.get(l.toId);
+      if (!from || !to) return [];
+      const state: ThreadState = to.order < from.order ? "reversed" : !from.chars ? "unwritten" : !to.chars ? "waiting" : "done";
+      return [{ id: l.id, note: l.note, from, to, state }];
+    })
+    .sort((a, b) => a.from.order - b.from.order || a.to.order - b.to.order);
+}

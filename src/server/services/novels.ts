@@ -12,6 +12,7 @@ import {
   projectInputSchema,
   relationshipInputSchema,
   sceneInputSchema,
+  termRuleInputSchema,
   worldInputSchema,
   type ChapterInput,
   type CharacterInput,
@@ -19,6 +20,7 @@ import {
   type ProjectInput,
   type SceneInput,
   type WorldInput,
+  type TermRuleInput,
 } from "@/lib/validators";
 import { attachCk, describeSource, describeTarget, linkSourceInclude, linkTargetInclude } from "./creative";
 import { quoted } from "@/lib/quote-marks";
@@ -164,6 +166,21 @@ export async function updateWorld(db: Db, id: string, input: WorldInput) {
 }
 export async function deleteWorld(db: Db, id: string) {
   await db.worldSetting.delete({ where: { id } });
+}
+
+/* ---------------- 表記の決まり ---------------- */
+
+export async function saveTermRule(db: Db, projectId: string, id: string | null, input: TermRuleInput) {
+  const data = termRuleInputSchema.parse(input);
+  const variants = data.variants.split("\n").filter((v) => v !== data.preferred);
+  if (!variants.length) throw new AppError("直したい書き方を1つ以上入力してください（正しい書き方とは別のもの）", "VALIDATION");
+  const row = { preferred: data.preferred, variants: variants.join("\n"), note: data.note || null };
+  if (id) return db.termRule.update({ where: { id }, data: row });
+  await mustProject(db, projectId);
+  return db.termRule.create({ data: { ...row, projectId } });
+}
+export async function deleteTermRule(db: Db, id: string) {
+  await db.termRule.deleteMany({ where: { id } });
 }
 
 /* ---------------- プロット ---------------- */

@@ -9,7 +9,9 @@ import { getProject, projectReferences, projectTimeline } from "@/server/service
 import { projectToc } from "@/server/services/writing";
 import { SectionTitle } from "@/components/books/bits";
 import { Button } from "@/components/ui/button";
-import { DeleteProjectButton } from "@/components/creative/project-forms";
+import { ContestSheetButton, DeleteProjectButton } from "@/components/creative/project-forms";
+import { ContestList } from "@/components/creative/contest-list";
+import { projectContests } from "@/server/services/contest";
 import { SceneStatusBadge } from "@/components/creative/bits";
 import { ResumeCard } from "@/components/writing/project-toc";
 import { SCENE_STATUSES } from "@/lib/constants";
@@ -23,7 +25,13 @@ export const metadata = { title: "小説プロジェクト" };
 export default async function ProjectOverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const pageFormat = await currentPageFormat();
-  const [p, refs, timeline, toc] = await Promise.all([getProject(prisma, id), projectReferences(prisma, id), projectTimeline(prisma, id), projectToc(prisma, id, PAGE_FORMATS[pageFormat].cols)]);
+  const [p, refs, timeline, toc, contests] = await Promise.all([
+    getProject(prisma, id),
+    projectReferences(prisma, id),
+    projectTimeline(prisma, id),
+    projectToc(prisma, id, PAGE_FORMATS[pageFormat].cols),
+    projectContests(prisma, id),
+  ]);
   if (!p) notFound();
   const base = `/creative/projects/${p.id}`;
   const scenes = toc.chapters.flatMap((c) => c.scenes);
@@ -97,6 +105,15 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
             <p className="mt-1 text-sm text-muted-foreground">章を作り、その中にシーンを並べて書いていきます。目次・並べ替え・書き出しもここから。</p>
           )}
         </Link>
+      </section>
+
+      <section aria-label="応募先の規定">
+        <SectionTitle action={<ContestSheetButton projectId={p.id} />}>🏆 応募先</SectionTitle>
+        {contests.length ? (
+          <ContestList projectId={p.id} contests={contests} manage />
+        ) : (
+          <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">応募先の原稿の形（40字×40行など）と枚数・字数の上限・下限、締切を登録すると、今の本文が収まっているかと締切までの日数を出します。</p>
+        )}
       </section>
 
       <section>

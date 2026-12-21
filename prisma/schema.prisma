@@ -421,6 +421,8 @@ model NovelProject {
   plots         Plot[]
   chapters      Chapter[]
   sceneLinks    SceneLink[]
+  termRules     TermRule[]
+  contests      Contest[]
   links         CreativeLink[]          @relation("linkProject")
 
   @@index([status])
@@ -541,8 +543,27 @@ model Scene {
   links     CreativeLink[]
   linksFrom SceneLink[]    @relation("sceneLinkFrom")
   linksTo   SceneLink[]    @relation("sceneLinkTo")
+  snapshots SceneSnapshot[]
 
   @@index([chapterId])
+}
+
+/**
+ * 本文の版（スナップショット）。保存のときに自動で（30分ごと・大きく消したとき・上書きの前）、または手で残す
+ * kind：auto（自動）| manual（手で残した）| restore（版に戻す前の本文）
+ */
+model SceneSnapshot {
+  id        String   @id @default(cuid())
+  sceneId   String
+  content   String
+  chars     Int      @default(0)
+  kind      String   @default("auto")
+  label     String?
+  createdAt DateTime @default(now())
+
+  scene Scene @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+
+  @@index([sceneId, createdAt])
 }
 
 /**
@@ -566,6 +587,45 @@ model SceneLink {
   @@unique([fromId, toId, kind])
   @@index([projectId])
   @@index([toId])
+}
+
+/**
+ * 応募先（作品ごと）：原稿の形（1行の字数×1ページの行数）、枚数・字数の上限と下限、締切
+ */
+model Contest {
+  id        String    @id @default(cuid())
+  projectId String
+  name      String
+  cols      Int       @default(40)
+  rows      Int       @default(40)
+  minPages  Int?
+  maxPages  Int?
+  minChars  Int?
+  maxChars  Int?
+  deadline  DateTime?
+  url       String?
+  note      String?
+  createdAt DateTime  @default(now())
+
+  project NovelProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+/**
+ * 表記の決まり（作品ごと）：variants（直したい書き方。改行区切り）を見つけたら、preferred（正しい書き方）に直すよう校正で知らせる
+ */
+model TermRule {
+  id        String   @id @default(cuid())
+  projectId String
+  preferred String
+  variants  String
+  note      String?
+  createdAt DateTime @default(now())
+
+  project NovelProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
 /**
