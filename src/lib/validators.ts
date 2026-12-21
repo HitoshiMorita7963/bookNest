@@ -243,6 +243,46 @@ export const worldInputSchema = z.object({
 });
 export type WorldInput = z.input<typeof worldInputSchema>;
 
+/** 空欄なら null、数字なら整数（全角数字・カンマも受ける） */
+const intOrNull = (label: string, min: number, max: number) =>
+  z
+    .union([z.string(), z.number(), z.null()])
+    .optional()
+    .transform((v, ctx) => {
+      const s = String(v ?? "")
+        .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+        .replace(/[,，\s]/g, "");
+      if (!s) return null;
+      const n = Number(s);
+      if (!Number.isInteger(n) || n < min || n > max) {
+        ctx.addIssue({ code: "custom", message: `${label}は${min}〜${max}の整数で入力してください` });
+        return z.NEVER;
+      }
+      return n;
+    });
+
+export const contestInputSchema = z
+  .object({
+    name: reqText("応募先", 80),
+    cols: intOrNull("1行の字数", 10, 80).transform((v) => v ?? 40),
+    rows: intOrNull("1ページの行数", 10, 80).transform((v) => v ?? 40),
+    minPages: intOrNull("枚数の下限", 1, 9999),
+    maxPages: intOrNull("枚数の上限", 1, 9999),
+    minChars: intOrNull("字数の下限", 1, 9_999_999),
+    maxChars: intOrNull("字数の上限", 1, 9_999_999),
+    /** YYYY-MM-DD（日本時間のその日の終わりまで） */
+    deadline: z
+      .string()
+      .trim()
+      .regex(/^(\d{4}-\d{2}-\d{2})?$/, "締切は 2027-03-31 の形で入力してください")
+      .default(""),
+    url: z.string().trim().max(500).default(""),
+    note: longText(2000),
+  })
+  .refine((v) => v.minPages == null || v.maxPages == null || v.minPages <= v.maxPages, { message: "枚数の下限が上限より大きくなっています", path: ["maxPages"] })
+  .refine((v) => v.minChars == null || v.maxChars == null || v.minChars <= v.maxChars, { message: "字数の下限が上限より大きくなっています", path: ["maxChars"] });
+export type ContestInput = z.input<typeof contestInputSchema>;
+
 export const termRuleInputSchema = z.object({
   preferred: reqText("正しい書き方", 60),
   /** 直したい書き方（改行か「、」区切り） */

@@ -14,6 +14,8 @@ export interface FieldDef {
   name: string;
   label: string;
   type?: "text" | "textarea" | "select";
+  /** 1行の入力欄の種類（数字・日付）。値は文字列のまま */
+  inputType?: "number" | "date" | "url";
   options?: readonly { value: string; label: string }[];
   /** 入力候補（datalist） */
   suggestions?: readonly string[];
@@ -79,7 +81,7 @@ export function EntityForm({
               </NativeSelect>
             ) : (
               <>
-                <Input id={id} value={v[f.name]} onChange={(e) => setV({ ...v, [f.name]: e.target.value })} placeholder={f.placeholder} list={f.suggestions ? `${id}-list` : undefined} aria-invalid={!!errors[f.name]} />
+                <Input id={id} type={f.inputType} inputMode={f.inputType === "number" ? "numeric" : undefined} value={v[f.name]} onChange={(e) => setV({ ...v, [f.name]: e.target.value })} placeholder={f.placeholder} list={f.suggestions ? `${id}-list` : undefined} aria-invalid={!!errors[f.name]} />
                 {f.suggestions ? (
                   <datalist id={`${id}-list`}>
                     {f.suggestions.map((s) => (

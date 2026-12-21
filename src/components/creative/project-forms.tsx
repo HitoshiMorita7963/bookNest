@@ -33,6 +33,8 @@ import {
   saveSceneAction,
   saveWorldAction,
   saveTermRuleAction,
+  saveContestAction,
+  deleteContestAction,
   deleteTermRuleAction,
   updateProjectAction,
 } from "@/server/actions/creative";
@@ -151,6 +153,34 @@ export function WorldSheetButton({ projectId, world }: { projectId: string; worl
   );
 }
 
+/* ---------------- 応募先 ---------------- */
+
+const CONTEST_FIELDS: FieldDef[] = [
+  { name: "name", label: "応募先", required: true, placeholder: "〇〇小説大賞" },
+  { name: "cols", label: "1行の字数", inputType: "number", placeholder: "40" },
+  { name: "rows", label: "1ページの行数", inputType: "number", placeholder: "40" },
+  { name: "minPages", label: "枚数の下限（なければ空欄）", inputType: "number", placeholder: "80" },
+  { name: "maxPages", label: "枚数の上限（なければ空欄）", inputType: "number", placeholder: "130" },
+  { name: "minChars", label: "字数の下限", inputType: "number", placeholder: "100000", advanced: true },
+  { name: "maxChars", label: "字数の上限", inputType: "number", placeholder: "150000", advanced: true },
+  { name: "deadline", label: "締切", inputType: "date" },
+  { name: "url", label: "募集要項のURL", inputType: "url", placeholder: "https://", advanced: true },
+  { name: "note", label: "メモ", type: "textarea", rows: 3, placeholder: "あらすじ800字を添える など", advanced: true },
+];
+export function ContestSheetButton({ projectId, contest }: { projectId: string; contest?: Values & { id: string } }) {
+  return (
+    <EntitySheetButton
+      title={contest ? "応募先を編集" : "応募先を追加"}
+      mode={contest ? "edit" : "create"}
+      buttonLabel="応募先"
+      fields={CONTEST_FIELDS}
+      initial={contest ?? { cols: "40", rows: "40" }}
+      onSubmit={(v) => saveContestAction(projectId, contest?.id ?? null, v as never)}
+      successMessage={contest ? "応募先を更新しました" : "応募先を追加しました"}
+    />
+  );
+}
+
 /* ---------------- 表記の決まり ---------------- */
 
 const TERM_FIELDS: FieldDef[] = [
@@ -255,6 +285,7 @@ const DELETE_ACTION = {
   scene: deleteSceneAction,
   relationship: deleteRelationshipAction,
   term: deleteTermRuleAction,
+  contest: deleteContestAction,
 } as const;
 
 /** 章・シーンは、中身（シーン・本文・プロット）もいっしょに消えることを伝える */
