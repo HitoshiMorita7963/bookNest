@@ -421,6 +421,7 @@ model NovelProject {
   plots         Plot[]
   chapters      Chapter[]
   sceneLinks    SceneLink[]
+  termRules     TermRule[]
   links         CreativeLink[]          @relation("linkProject")
 
   @@index([status])
@@ -566,6 +567,22 @@ model SceneLink {
   @@unique([fromId, toId, kind])
   @@index([projectId])
   @@index([toId])
+}
+
+/**
+ * 表記の決まり（作品ごと）：variants（直したい書き方。改行区切り）を見つけたら、preferred（正しい書き方）に直すよう校正で知らせる
+ */
+model TermRule {
+  id        String   @id @default(cuid())
+  projectId String
+  preferred String
+  variants  String
+  note      String?
+  createdAt DateTime @default(now())
+
+  project NovelProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
 /**

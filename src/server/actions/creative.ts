@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { PAGE_FORMAT_COOKIE, parsePageFormat } from "@/lib/page-format";
 import { prisma } from "@/lib/db";
 import { AppError, toUserError, type ActionResult } from "@/lib/errors";
-import type { ChapterInput, CharacterInput, CreativeNoteInput, LinkInput, PlotInput, ProjectInput, SceneInput, WorldInput } from "@/lib/validators";
+import type { ChapterInput, CharacterInput, CreativeNoteInput, LinkInput, PlotInput, ProjectInput, SceneInput, TermRuleInput, WorldInput } from "@/lib/validators";
 import * as creative from "@/server/services/creative";
 import * as novels from "@/server/services/novels";
 import * as writing from "@/server/services/writing";
@@ -113,6 +113,12 @@ export async function deleteRelationshipAction(id: string) {
 }
 export async function saveWorldAction(projectId: string, id: string | null, input: WorldInput) {
   return run(async () => ({ id: (id ? await novels.updateWorld(prisma, id, input) : await novels.createWorld(prisma, projectId, input)).id }));
+}
+export async function saveTermRuleAction(projectId: string, id: string | null, input: TermRuleInput) {
+  return run(async () => ({ id: (await novels.saveTermRule(prisma, projectId, id, input)).id }));
+}
+export async function deleteTermRuleAction(id: string) {
+  return run(() => novels.deleteTermRule(prisma, id));
 }
 export async function deleteWorldAction(id: string) {
   return run(() => novels.deleteWorld(prisma, id));

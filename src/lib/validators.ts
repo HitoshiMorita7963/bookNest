@@ -243,6 +243,17 @@ export const worldInputSchema = z.object({
 });
 export type WorldInput = z.input<typeof worldInputSchema>;
 
+export const termRuleInputSchema = z.object({
+  preferred: reqText("正しい書き方", 60),
+  /** 直したい書き方（改行か「、」区切り） */
+  variants: z
+    .string()
+    .max(1000)
+    .transform((v) => [...new Set(v.split(/[\n、,，]/).map((x) => x.trim()).filter(Boolean))].join("\n")),
+  note: longText(500),
+});
+export type TermRuleInput = z.input<typeof termRuleInputSchema>;
+
 export const plotInputSchema = z.object({
   title: reqText("タイトル", 120),
   summary: longText(10000),

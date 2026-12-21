@@ -20,6 +20,7 @@ import { PageFormatSelect } from "./page-format-select";
 import { ProofreadPanel } from "./proofread-panel";
 import { CodexPanel } from "./codex-panel";
 import type { Codex } from "@/lib/codex";
+import type { TermRuleLite } from "@/lib/proofread";
 import { ReadAloudBar, useReadAloud } from "./read-aloud";
 import { AiAssist, type AiInfo, type AiRequest } from "./ai-assist";
 
@@ -38,6 +39,8 @@ export interface SceneEditorProps {
   pageFormat: PageFormat;
   /** 作品の人物・世界観（本文に出てくるものを「設定」パネルに出す） */
   codex: Codex;
+  /** 作品の表記の決まり（校正で使う） */
+  terms: TermRuleLite[];
   /** ほかのシーンの行数（ページの形ごと）。作品全体のページ数に使う */
   otherLines: Record<PageFormat, number>;
   /** このシーンのプロット（5W1H・感情）。書きながら見られるようにする */
@@ -174,7 +177,7 @@ const TOOLS: { label: string; title: string; run: (el: HTMLTextAreaElement) => v
   { label: "――", title: "ダッシュ2つ", run: (el) => wrapSelection(el, "――") },
 ];
 
-export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, codex, plot }: SceneEditorProps) {
+export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, codex, terms, plot }: SceneEditorProps) {
   const [codexOpen, setCodexOpen] = useState(false);
   const [format, setFormat] = useState(pageFormat);
   const { cols } = PAGE_FORMATS[format];
@@ -585,6 +588,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           ai={ai}
           content={content}
           names={names}
+          terms={terms}
           getSelection={() => ({ start: area.current?.selectionStart ?? 0, end: area.current?.selectionEnd ?? 0 })}
           onSelect={(start, end) => area.current && selectAndReveal(area.current, start, end)}
           onReplace={(start, end, text) => area.current && replaceRange(area.current, start, end, text)}

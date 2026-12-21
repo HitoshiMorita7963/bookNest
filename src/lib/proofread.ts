@@ -6,14 +6,21 @@
  * 位置（start・end）は本文の文字列の位置（記法もそのまま数える）。指摘を押すと、本文のその場所を選ぶ。
  */
 
-export type ProofKind = "repeat" | "ending" | "typo" | "style";
+export type ProofKind = "repeat" | "ending" | "typo" | "style" | "term";
 export interface ProofIssue {
   kind: ProofKind;
   start: number;
   end: number;
   message: string;
+  /** 直し方が1つに決まるときの置き換え先（「直す」で本文に入れる） */
+  fix?: string;
 }
-export const PROOF_KIND_LABEL: Record<ProofKind, string> = { repeat: "繰り返し", ending: "文末", typo: "誤り？", style: "表記" };
+export const PROOF_KIND_LABEL: Record<ProofKind, string> = { repeat: "繰り返し", ending: "文末", typo: "誤り？", style: "表記", term: "用語" };
+/** 表記の決まり：variants を見つけたら preferred に直す */
+export interface TermRuleLite {
+  preferred: string;
+  variants: string[];
+}
 
 /** 同じ語句を「近く」とみなす文字数 */
 export const REPEAT_WINDOW = 120;
@@ -140,7 +147,64 @@ export function findTypos(text: string): ProofIssue[] {
   return out;
 }
 
+/** ルビの読み（|漢字《かんじ》の「かんじ」）の範囲。傍点《《 》》の中は本文なので含めない */
+function rubyReadings(text: string): [number, number][] {
+  return [...text.matchAll(/(?<!《)《(?!《)([^《》\n]+)》(?!》)/g)].map((m) => [m.index + 1, m.index + 1 + m[1].length]);
+}
+const inRanges = (ranges: [number, number][], start: number, end: number) => ranges.some(([a, b]) => start >= a && end <= b);
+
+/** text の i にある v が、word の一部として書かれているか */
+function insideWord(text: string, i: number, v: string, word: string) {
+  for (let off = word.indexOf(v); off >= 0; off = word.indexOf(v, off + 1)) if (i - off >= 0 && text.startsWith(word, i - off)) return true;
+  return false;
+}
+
+/** 表記の決まりと違う書き方。正しい書き方の一部として出てくるもの（「一人」の決まりで「一人前」など）は除く */
+export function findTerms(text: string, rules: TermRuleLite[]): ProofIssue[] {
+  const out: ProofIssue[] = [];
+  const ruby = rubyReadings(text);
+  for (const r of rules) {
+    for (const v of r.variants) {
+      if (!v || v === r.preferred) continue;
+      for (let i = text.indexOf(v); i >= 0; i = text.indexOf(v, i + v.length)) {
+        // 正しい書き方の中に含まれている（「ハル」→「ハルカ」の決まりで、「ハルカ」の「ハル」など）
+        if (insideWord(text, i, v, r.preferred) || inRanges(ruby, i, i + v.length)) continue;
+        out.push({ kind: "term", start: i, end: i + v.length, message: `「${v}」は「${r.preferred}」と書く決まりです`, fix: r.preferred });
+      }
+    }
+  }
+  return out;
+}
+
+/** 2つの語の違い（1字の入れ替え・足し・抜け）が1つだけか */
+function oneEditApart(a: string, b: string) {
+  const x = [...a];
+  const y = [...b];
+  if (Math.abs(x.length - y.length) > 1 || a === b) return false;
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  if (x.length === y.length) return x.slice(i + 1).join("") === y.slice(i + 1).join("");
+  const [long, short] = x.length > y.length ? [x, y] : [y, x];
+  return long.slice(i + 1).join("") === short.slice(i).join("");
+}
+
+/** 人物名の打ち間違い：カタカナ3字以上の名前と、1字だけ違うカタカナの語 */
+export function findNameTypos(text: string, names: string[]): ProofIssue[] {
+  const kana = names.map((n) => n.trim()).filter((n) => /^[\p{Script=Katakana}ー]{3,}$/u.test(n));
+  if (!kana.length) return [];
+  const out: ProofIssue[] = [];
+  const ruby = rubyReadings(text);
+  for (const m of text.matchAll(/[\p{Script=Katakana}ー]{2,}/gu)) {
+    if (kana.includes(m[0]) || inRanges(ruby, m.index, m.index + m[0].length)) continue;
+    const near = kana.find((n) => oneEditApart(n, m[0]));
+    if (near) out.push({ kind: "typo", start: m.index, end: m.index + m[0].length, message: `人物名「${near}」の打ち間違いかもしれません`, fix: near });
+  }
+  return out;
+}
+
 /** 全部のチェック。本文の順に並べる */
-export function proofread(text: string, opts: { names?: string[] } = {}): ProofIssue[] {
-  return [...findRepeats(text, opts.names), ...findEndings(text), ...findTypos(text)].sort((a, b) => a.start - b.start || a.end - b.end);
+export function proofread(text: string, opts: { names?: string[]; terms?: TermRuleLite[] } = {}): ProofIssue[] {
+  return [...findRepeats(text, opts.names), ...findEndings(text), ...findTypos(text), ...findTerms(text, opts.terms ?? []), ...findNameTypos(text, opts.names ?? [])].sort(
+    (a, b) => a.start - b.start || a.end - b.end,
+  );
 }

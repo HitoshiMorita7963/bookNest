@@ -117,3 +117,38 @@ describe("foreshadow threads", () => {
     ]);
   });
 });
+
+describe("term rules and name typos", () => {
+  it("finds words that break the project's rules, but not inside the preferred word", async () => {
+    const { findTerms, findNameTypos, proofread } = await import("@/lib/proofread");
+    const t = "ひとりで歩いた。独りの夜。ハルカとハルが来た。";
+    const r = findTerms(t, [
+      { preferred: "一人", variants: ["ひとり", "独り"] },
+      { preferred: "ハルカ", variants: ["ハル"] },
+    ]);
+    expect(r.map((i) => [t.slice(i.start, i.end), i.fix])).toEqual([
+      ["ひとり", "一人"],
+      ["独り", "一人"],
+      ["ハル", "ハルカ"],
+    ]);
+    expect(r[2].start).toBe(t.lastIndexOf("ハル"));
+    // 人物名と1字違いのカタカナ
+    const n = "ミオリとミオルとミオリナ、ミオ、カナリア。";
+    expect(findNameTypos(n, ["ミオリ", "ハル"]).map((i) => [n.slice(i.start, i.end), i.message, i.fix])).toEqual([
+      ["ミオル", "人物名「ミオリ」の打ち間違いかもしれません", "ミオリ"],
+      ["ミオリナ", "人物名「ミオリ」の打ち間違いかもしれません", "ミオリ"],
+      ["ミオ", "人物名「ミオリ」の打ち間違いかもしれません", "ミオリ"],
+    ]);
+    // ルビの読みの中は見ない（傍点の中は見る）
+    expect(findTerms("|一人《ひとり》と《《ひとり》》", [{ preferred: "一人", variants: ["ひとり"] }]).map((i) => i.start)).toEqual([11]);
+    expect(findNameTypos("|美織《ミオル》", ["ミオリ"])).toEqual([]);
+    expect(proofread("ひとり。", { terms: [{ preferred: "一人", variants: ["ひとり"] }] }).map((i) => i.kind)).toEqual(["term"]);
+  });
+});
+
+describe("term rule input", () => {
+  it("splits variants by line breaks or commas and drops duplicates", async () => {
+    const { termRuleInputSchema } = await import("@/lib/validators");
+    expect(termRuleInputSchema.parse({ preferred: " 一人 ", variants: "ひとり、独り\nひとり, ", note: "" })).toMatchObject({ preferred: "一人", variants: "ひとり\n独り" });
+  });
+});

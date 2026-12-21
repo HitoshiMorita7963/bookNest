@@ -32,6 +32,8 @@ import {
   savePlotAction,
   saveSceneAction,
   saveWorldAction,
+  saveTermRuleAction,
+  deleteTermRuleAction,
   updateProjectAction,
 } from "@/server/actions/creative";
 
@@ -149,6 +151,27 @@ export function WorldSheetButton({ projectId, world }: { projectId: string; worl
   );
 }
 
+/* ---------------- 表記の決まり ---------------- */
+
+const TERM_FIELDS: FieldDef[] = [
+  { name: "preferred", label: "正しい書き方", required: true, placeholder: "一人" },
+  { name: "variants", label: "直したい書き方（改行か「、」で区切る）", type: "textarea", rows: 3, placeholder: "ひとり、独り" },
+  { name: "note", label: "メモ", placeholder: "数を表すときは漢字 など" },
+];
+export function TermRuleSheetButton({ projectId, rule }: { projectId: string; rule?: Values & { id: string } }) {
+  return (
+    <EntitySheetButton
+      title={rule ? "表記の決まりを編集" : "表記の決まりを追加"}
+      mode={rule ? "edit" : "create"}
+      buttonLabel="決まり"
+      fields={TERM_FIELDS}
+      initial={rule}
+      onSubmit={(v) => saveTermRuleAction(projectId, rule?.id ?? null, v as never)}
+      successMessage={rule ? "表記の決まりを更新しました" : "表記の決まりを追加しました"}
+    />
+  );
+}
+
 /* ---------------- プロット ---------------- */
 
 const STATUS_OPTIONS = SCENE_STATUSES.map((s) => ({ value: s, label: SCENE_STATUS_LABEL[s] }));
@@ -231,6 +254,7 @@ const DELETE_ACTION = {
   chapter: deleteChapterAction,
   scene: deleteSceneAction,
   relationship: deleteRelationshipAction,
+  term: deleteTermRuleAction,
 } as const;
 
 /** 章・シーンは、中身（シーン・本文・プロット）もいっしょに消えることを伝える */

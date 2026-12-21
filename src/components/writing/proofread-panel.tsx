@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Check, Loader2, SpellCheck2, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { PROOF_KIND_LABEL, proofread, type ProofKind } from "@/lib/proofread";
+import { PROOF_KIND_LABEL, proofread, type ProofKind, type TermRuleLite } from "@/lib/proofread";
 import { proofreadSceneAction } from "@/server/actions/ai";
 import type { AiProofIssue } from "@/server/ai/proofreader";
 import type { AiInfo } from "./ai-assist";
@@ -27,6 +27,7 @@ export function ProofreadPanel({
   ai,
   content,
   names,
+  terms,
   getSelection,
   onSelect,
   onReplace,
@@ -37,13 +38,15 @@ export function ProofreadPanel({
   content: string;
   /** 人物の名前（繰り返しの指摘から除く） */
   names: string[];
+  /** 作品の表記の決まり */
+  terms: TermRuleLite[];
   getSelection: () => { start: number; end: number };
   onSelect: (start: number, end: number) => void;
   onReplace: (start: number, end: number, text: string) => void;
   onClose: () => void;
 }) {
   const deferred = useDeferredValue(content);
-  const issues = useMemo(() => proofread(deferred, { names }), [deferred, names]);
+  const issues = useMemo(() => proofread(deferred, { names, terms }), [deferred, names, terms]);
   const [kind, setKind] = useState<ProofKind | "all">("all");
   const [aiItems, setAiItems] = useState<AiItem[] | null>(null);
   const [aiScope, setAiScope] = useState("");
@@ -169,14 +172,19 @@ export function ProofreadPanel({
           {shown.length ? (
             <ul className="divide-y rounded-xl border bg-background" aria-label="アプリ内のチェック">
               {shown.map((x) => (
-                <li key={`${x.kind}-${x.start}-${x.end}-${x.message}`}>
-                  <button type="button" className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-accent/50" onPointerDown={(e) => e.preventDefault()} onClick={() => onSelect(x.start, x.end)}>
+                <li key={`${x.kind}-${x.start}-${x.end}-${x.message}`} className="flex items-center">
+                  <button type="button" className="flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left text-sm hover:bg-accent/50" onPointerDown={(e) => e.preventDefault()} onClick={() => onSelect(x.start, x.end)}>
                     <span className="mt-0.5 shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs">{PROOF_KIND_LABEL[x.kind]}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-serif">{excerpt(content, x.start, x.end)}</span>
                       <span className="block text-xs text-muted-foreground">{x.message}</span>
                     </span>
                   </button>
+                  {x.fix !== undefined ? (
+                    <Button size="sm" variant="outline" className="mr-2 shrink-0" aria-label={`「${content.slice(x.start, x.end)}」を「${x.fix}」に直す`} onPointerDown={(e) => e.preventDefault()} onClick={() => onReplace(x.start, x.end, x.fix!)}>
+                      <Check /> 直す
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>
