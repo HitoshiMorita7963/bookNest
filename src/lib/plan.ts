@@ -36,6 +36,8 @@ export const planSchema = z.object({
   how: text(2000),
   /** 人物の感情の流れ */
   emotions: z.array(characterEmotionSchema).max(30).default([]),
+  /** 作中の時間の順番（プロットの「時系列」で並べ替えたシーンだけ）。なければ本文の順 */
+  storyOrder: z.number().int().min(0).max(1_000_000).nullable().default(null),
 });
 
 export type Plan = z.output<typeof planSchema>;
@@ -58,7 +60,7 @@ export function parsePlan(raw: string | null | undefined): Plan {
 
 /** 何も書いていないか（保存時は null にする） */
 export function isEmptyPlan(p: Plan): boolean {
-  return !p.when && !p.where && !p.why && !p.how && !p.who.characterIds.length && !p.who.others && !p.emotions.some((e) => e.beats.some((b) => b.emotions.length || b.note));
+  return p.storyOrder == null && !p.when && !p.where && !p.why && !p.how && !p.who.characterIds.length && !p.who.others && !p.emotions.some((e) => e.beats.some((b) => b.emotions.length || b.note));
 }
 
 /** よく使う感情（タップで選ぶ）。ここにない感情は自由に入力できる */

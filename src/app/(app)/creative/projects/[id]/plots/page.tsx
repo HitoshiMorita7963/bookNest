@@ -10,6 +10,8 @@ import { planBoard } from "@/server/services/plan";
 import { parseFlowNotes } from "@/lib/flow-sheet";
 import { foreshadowThreads, sceneMap } from "@/server/services/scene-map";
 import { ForeshadowList } from "@/components/creative/foreshadow-list";
+import { StoryTimeline } from "@/components/creative/story-timeline";
+import { storyTimeline } from "@/server/services/story-timeline";
 import { SceneStatusBadge } from "@/components/creative/bits";
 
 export const metadata = { title: "プロット" };
@@ -17,6 +19,7 @@ export const metadata = { title: "プロット" };
 /**
  * プロットタブ
  * - マップ：シーンを本文の順番（一本の糸）に並べ、伏線・回想などのつながりを線でつなぐ
+ * - 時系列：シーンを作中の時間の順に並べ替え、本文の順と入れ替わったところ（回想など）を見る
  * - 伏線：マップの「伏線」のつながりを一覧にし、回収できているかを見る
  * - 5W1H：章・シーンごとに 5W1H と人物の感情の流れを書く（open のシーンを開いておく）
  * - 全体の流れ：起承転結などの大きな流れ（これまでのプロット項目）
@@ -24,11 +27,12 @@ export const metadata = { title: "プロット" };
 export default async function PlotsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; open?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const view = sp.view === "list" || sp.open ? "list" : sp.view === "threads" ? "threads" : "map";
-  const [plots, board, map] = await Promise.all([
+  const view = sp.view === "list" || sp.open ? "list" : sp.view === "threads" ? "threads" : sp.view === "time" ? "time" : "map";
+  const [plots, board, map, timeline] = await Promise.all([
     prisma.plot.findMany({ where: { projectId: id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     view === "list" ? planBoard(prisma, id) : null,
     view !== "list" ? sceneMap(prisma, id) : null,
+    view === "time" ? storyTimeline(prisma, id) : null,
   ]);
   const base = `/creative/projects/${id}/plots`;
   const hasChapters = view === "list" ? board!.chapters.length > 0 : map!.chapters.length > 0;
@@ -36,15 +40,16 @@ export default async function PlotsPage({ params, searchParams }: { params: Prom
     <div className="space-y-8">
       <section aria-label="章・シーンのプロット">
         <SectionTitle action={<ChapterSheetButton projectId={id} />}>📋 章・シーンのプロット</SectionTitle>
-        <nav className="mb-3 flex w-fit rounded-full border bg-card p-0.5 text-sm" aria-label="プロットの表示">
+        <nav className="scrollbar-none mb-3 flex w-fit max-w-full overflow-x-auto rounded-full border bg-card p-0.5 text-sm" aria-label="プロットの表示">
           {(
             [
               ["map", "🗺 マップ", base],
               ["list", "📝 5W1H・感情", `${base}?view=list`],
               ["threads", "🧵 伏線", `${base}?view=threads`],
+              ["time", "🕰 時系列", `${base}?view=time`],
             ] as const
           ).map(([v, label, href]) => (
-            <Link key={v} href={href} aria-current={view === v ? "page" : undefined} className={cn("rounded-full px-4 py-1.5", view === v ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-accent")}>
+            <Link key={v} href={href} aria-current={view === v ? "page" : undefined} className={cn("shrink-0 rounded-full px-2.5 py-1.5 text-[13px] whitespace-nowrap sm:px-4 sm:text-sm", view === v ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-accent")}>
               {label}
             </Link>
           ))}
@@ -52,6 +57,12 @@ export default async function PlotsPage({ params, searchParams }: { params: Prom
         <PlotImportButtons projectId={id} />
         {!hasChapters ? (
           <EmptyState icon="📖" title="まだ章がありません" description="「章」から章を追加し、シーンを並べると、プロットを書いたりシーン同士をつなげたりできます。" />
+        ) : view === "time" ? (
+          timeline!.scenes.length ? (
+            <StoryTimeline projectId={id} scenes={timeline!.scenes} jumps={timeline!.jumps} custom={timeline!.custom} />
+          ) : (
+            <EmptyState icon="🕰" title="まだシーンがありません" description="章にシーンを足すと、作中の時間の順に並べ替えられます。" />
+          )
         ) : view === "threads" ? (
           <ForeshadowList threads={foreshadowThreads(map!)} />
         ) : view === "map" ? (

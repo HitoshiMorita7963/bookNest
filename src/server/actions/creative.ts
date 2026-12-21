@@ -13,6 +13,7 @@ import * as plan from "@/server/services/plan";
 import * as sceneMap from "@/server/services/scene-map";
 import * as plotSheet from "@/server/services/plot-sheet";
 import * as contest from "@/server/services/contest";
+import * as storyTimeline from "@/server/services/story-timeline";
 import type { PlanInput } from "@/lib/plan";
 import { syncSheetLater } from "@/server/sheets-sync";
 
@@ -220,6 +221,11 @@ export async function unlinkScenesAction(id: string) {
   return run(async () => {
     await sceneMap.unlinkScenes(prisma, id);
   });
+}
+
+/** 作中の時系列の並べ替え（ids：作品のシーンすべてを作中の順に。null で本文の順に戻す） */
+export async function setStoryOrderAction(projectId: string, ids: string[] | null) {
+  return run(() => storyTimeline.setStoryOrder(prisma, projectId, ids));
 }
 
 export async function setSceneStatusAction(id: string, status: string) {

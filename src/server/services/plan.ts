@@ -27,6 +27,9 @@ async function projectIdOf(db: Db, t: PlanTarget): Promise<string> {
 export async function savePlan(db: Db, t: PlanTarget, input: { summary?: string | null; plan: PlanInput }) {
   const projectId = await projectIdOf(db, t);
   const plan = planSchema.parse(input.plan);
+  // 作中の順番は「時系列」でだけ変える（5W1H の画面が古い値で上書きしないように、保存済みの値を使う）
+  const cur = t.kind === "chapter" ? await db.chapter.findUnique({ where: { id: t.id }, select: { plan: true } }) : await db.scene.findUnique({ where: { id: t.id }, select: { plan: true } });
+  plan.storyOrder = parsePlan(cur?.plan).storyOrder;
   const ids = new Set((await db.character.findMany({ where: { projectId }, select: { id: true } })).map((c) => c.id));
   plan.who.characterIds = [...new Set(plan.who.characterIds.filter((id) => ids.has(id)))];
   plan.emotions = plan.emotions
