@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles, SpellCheck2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
 import { PlanSummary } from "@/components/creative/plan-board";
 import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { saveSceneContentAction, setSceneStatusAction } from "@/server/actions/creative";
 import { PageFormatSelect } from "./page-format-select";
 import { ProofreadPanel } from "./proofread-panel";
+import { ReadAloudBar, useReadAloud } from "./read-aloud";
 import { AiAssist, type AiInfo, type AiRequest } from "./ai-assist";
 
 interface Neighbor {
@@ -114,6 +115,11 @@ function replaceRange(el: HTMLTextAreaElement, start: number, end: number, text:
 function selectAndReveal(el: HTMLTextAreaElement, start: number, end: number) {
   el.focus({ preventScroll: true });
   el.setSelectionRange(start, end);
+  reveal(el, start);
+}
+
+/** 本文の start の位置が見えるようにスクロールする（選ばない・キーボードを出さない） */
+function reveal(el: HTMLTextAreaElement, start: number) {
   const cs = getComputedStyle(el);
   const vertical = cs.writingMode.startsWith("vertical");
   const mirror = document.createElement("div");
@@ -183,6 +189,10 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   // 前回この端末で保存しきれなかった下書きがあれば知らせる（ブラウザだけで描画するので localStorage を直接読める）
   const [aiRequest, setAiRequest] = useState<AiRequest | null>(null);
   const [proof, setProof] = useState(false);
+  const reader = useReadAloud({
+    onSentence: (c) => area.current && reveal(area.current, c.start),
+    onStop: (pos) => area.current?.setSelectionRange(pos, pos),
+  });
   const names = useMemo(() => plot?.characters.map((c) => c.name) ?? [], [plot]);
   const [draft, setDraft] = useState<{ content: string; at: number } | null>(() => {
     const d = readDraft(scene.id);
@@ -258,6 +268,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   }, [doSave]);
 
   function onChange(value: string) {
+    // 書き直すと読む位置がずれるので、読み上げは止める
+    if (reader.reading) reader.stop();
     contentRef.current = value;
     setContent(value);
     writeDraft(scene.id, value);
@@ -431,6 +443,18 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
               </button>
             ))
           ) : null}
+          {mode === "write" ? (
+            <button
+              type="button"
+              title="カーソルの位置から読み上げる"
+              aria-pressed={reader.reading}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => (reader.reading ? reader.stop() : area.current && reader.start(content, area.current.selectionStart))}
+              className={cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-sm", reader.reading ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
+            >
+              <Volume2 className="size-3.5" /> 読み上げ
+            </button>
+          ) : null}
           <button
             type="button"
             aria-pressed={vertical}
@@ -541,6 +565,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         )}
       </main>
 
+      {reader.reading ? <ReadAloudBar reader={reader} /> : null}
       {proof && mode === "write" ? (
         <ProofreadPanel
           sceneId={scene.id}

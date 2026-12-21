@@ -73,3 +73,19 @@ describe("AI proofreading results", () => {
     ]);
   });
 });
+
+describe("read aloud", () => {
+  it("splits sentences with their positions and reads ruby", async () => {
+    const { speechChunks } = await import("@/lib/read-aloud");
+    const t = "　|灯台《とうだい》が光る。「行こう！」と言った。\n\n《《朝》》だ";
+    const r = speechChunks(t);
+    expect(r.map((c) => [t.slice(c.start, c.end), c.speech])).toEqual([
+      ["　|灯台《とうだい》が光る。", "とうだいが光る。"],
+      ["「行こう！」", "「行こう！」"],
+      ["と言った。", "と言った。"],
+      ["《《朝》》だ", "朝だ"],
+    ]);
+    // カーソルのある文から
+    expect(speechChunks(t, t.indexOf("言った")).map((c) => c.speech)).toEqual(["と言った。", "朝だ"]);
+  });
+});
