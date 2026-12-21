@@ -542,8 +542,27 @@ model Scene {
   links     CreativeLink[]
   linksFrom SceneLink[]    @relation("sceneLinkFrom")
   linksTo   SceneLink[]    @relation("sceneLinkTo")
+  snapshots SceneSnapshot[]
 
   @@index([chapterId])
+}
+
+/**
+ * 本文の版（スナップショット）。保存のときに自動で（30分ごと・大きく消したとき・上書きの前）、または手で残す
+ * kind：auto（自動）| manual（手で残した）| restore（版に戻す前の本文）
+ */
+model SceneSnapshot {
+  id        String   @id @default(cuid())
+  sceneId   String
+  content   String
+  chars     Int      @default(0)
+  kind      String   @default("auto")
+  label     String?
+  createdAt DateTime @default(now())
+
+  scene Scene @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+
+  @@index([sceneId, createdAt])
 }
 
 /**

@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
+import { AlertTriangle, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, History, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
 import { PlanSummary } from "@/components/creative/plan-board";
 import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { saveSceneContentAction, setSceneStatusAction } from "@/server/actions/c
 import { PageFormatSelect } from "./page-format-select";
 import { ProofreadPanel } from "./proofread-panel";
 import { CodexPanel } from "./codex-panel";
+import { SnapshotPanel } from "./snapshot-panel";
 import type { Codex } from "@/lib/codex";
 import type { TermRuleLite } from "@/lib/proofread";
 import { ReadAloudBar, useReadAloud } from "./read-aloud";
@@ -197,6 +198,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   // 前回この端末で保存しきれなかった下書きがあれば知らせる（ブラウザだけで描画するので localStorage を直接読める）
   const [aiRequest, setAiRequest] = useState<AiRequest | null>(null);
   const [proof, setProof] = useState(false);
+  const [history, setHistory] = useState(false);
   const reader = useReadAloud({
     onSentence: (c) => area.current && reveal(area.current, c.start),
     onStop: (pos) => area.current?.setSelectionRange(pos, pos),
@@ -388,6 +390,9 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           </NativeSelect>
           <Button variant={codexOpen ? "secondary" : "ghost"} size="icon-sm" aria-label="本文に出てくる人物・世界観の設定" aria-expanded={codexOpen} onClick={() => setCodexOpen((v) => !v)}>
             <BookUser />
+          </Button>
+          <Button variant={history ? "secondary" : "ghost"} size="icon-sm" aria-label="本文の版（前の本文と見比べる・戻す）" aria-expanded={history} onClick={() => setHistory((v) => !v)}>
+            <History />
           </Button>
           {plot ? (
             <Button variant={showPlot ? "secondary" : "ghost"} size="icon-sm" aria-label="このシーンのプロット" aria-expanded={showPlot} onClick={() => setShowPlot((v) => !v)}>
@@ -581,6 +586,23 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
       </div>
       {codexOpen ? <CodexPanel codex={codex} content={content} projectId={project.id} onClose={() => setCodexOpen(false)} onOpen={(href) => void go(href)} className="max-h-[45dvh] shrink-0 border-t lg:hidden" /> : null}
 
+      {history ? (
+        <SnapshotPanel
+          sceneId={scene.id}
+          content={content}
+          flush={flush}
+          onRestore={(text) => {
+            setMode("write");
+            // 書く画面に戻してから入れ替える（元に戻す〔Ctrl+Z〕で取り消せるように、テキスト欄への入力として入れる）
+            requestAnimationFrame(() => {
+              const el = area.current;
+              if (el) replaceRange(el, 0, el.value.length, text);
+              else onChange(text);
+            });
+          }}
+          onClose={() => setHistory(false)}
+        />
+      ) : null}
       {reader.reading ? <ReadAloudBar reader={reader} /> : null}
       {proof && mode === "write" ? (
         <ProofreadPanel

@@ -155,6 +155,35 @@ export async function saveSceneContentAction(id: string, content: string, baseUp
     return toUserError(e);
   }
 }
+/* ---------------- 本文の版（執筆画面の中だけで使うので、画面は作り直さない） ---------------- */
+async function quiet<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (e) {
+    return toUserError(e);
+  }
+}
+export async function saveSnapshotAction(sceneId: string, label: string | null) {
+  return quiet(async () => ({ id: (await writing.saveSnapshot(prisma, sceneId, label)).id }));
+}
+/** 版に戻す前に、今の本文（保存済み）を残す */
+export async function keepBeforeRestoreAction(sceneId: string, content: string) {
+  return quiet(async () => {
+    if (content.trim()) await writing.addSnapshot(prisma, sceneId, content, "restore", "戻す前の本文");
+  });
+}
+export async function listSnapshotsAction(sceneId: string) {
+  return quiet(async () => (await writing.listSnapshots(prisma, sceneId)).map((s) => ({ ...s, createdAt: s.createdAt.toISOString() })));
+}
+export async function getSnapshotAction(id: string) {
+  return quiet(async () => {
+    const s = await writing.getSnapshot(prisma, id);
+    return { ...s, createdAt: s.createdAt.toISOString() };
+  });
+}
+export async function deleteSnapshotAction(id: string) {
+  return quiet(() => writing.deleteSnapshot(prisma, id));
+}
 /** ページの形（40字×40行など）をこの端末に覚える。cookie を変えると、ほかの画面の古い表示も捨てられる */
 export async function setPageFormatAction(format: string) {
   (await cookies()).set(PAGE_FORMAT_COOKIE, parsePageFormat(format), { path: "/", sameSite: "lax", maxAge: 365 * 86400 });

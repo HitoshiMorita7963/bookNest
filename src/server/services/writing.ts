@@ -88,6 +88,12 @@ export async function saveSceneContent(db: Db, id: string, input: { content: str
     // 内容が同じなら衝突ではない（同じ文章を2回送った場合など）
     if ((cur.content ?? "") !== (content ?? "")) return { ok: false, conflict: true, content: cur.content ?? "", updatedAt: cur.updatedAt.toISOString() };
   }
+  // 前の本文を版として残す（30分ごと・大きく消したとき・別の端末の本文を上書きするとき）
+  const old = cur.content ?? "";
+  if (old.trim() && old !== (content ?? "")) {
+    const last = await db.sceneSnapshot.findFirst({ where: { sceneId: id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+    if (shouldSnapshot(old, content ?? "", last?.createdAt ?? null, new Date(), !!input.force)) await addSnapshot(db, id, old, "auto", input.force ? "上書きする前" : null);
+  }
   const saved = await db.scene.update({ where: { id }, data: { content: content ?? null }, select: { updatedAt: true } });
   return { ok: true, updatedAt: saved.updatedAt.toISOString() };
 }
@@ -95,4 +101,52 @@ export async function saveSceneContent(db: Db, id: string, input: { content: str
 export async function setSceneStatus(db: Db, id: string, status: string) {
   if (!(SCENE_STATUSES as readonly string[]).includes(status)) throw new AppError("状態が正しくありません", "VALIDATION");
   return db.scene.update({ where: { id }, data: { status }, select: { id: true, updatedAt: true } });
+}
+
+/* ---------------- 本文の版 ---------------- */
+
+/** 自動で版を残す間隔（前の版からこれだけ経っていれば、保存の前の本文を残す） */
+export const SNAPSHOT_EVERY_MS = 30 * 60 * 1000;
+/** 一度にこれだけ消したら、時間に関係なく残す（字数） */
+export const SNAPSHOT_BIG_DELETE = 200;
+/** シーンごとに残す自動の版の数（古いものから消す）。手で残した版は消さない */
+export const SNAPSHOT_KEEP_AUTO = 40;
+export type SnapshotKind = "auto" | "manual" | "restore";
+
+/** 保存の前に、今の本文を版として残すかどうか */
+export function shouldSnapshot(old: string, next: string, last: Date | null, now: Date, force: boolean) {
+  if (!old.trim() || old === next) return false;
+  if (force) return true;
+  if (countChars(old) - countChars(next) >= SNAPSHOT_BIG_DELETE) return true;
+  return !last || now.getTime() - last.getTime() >= SNAPSHOT_EVERY_MS;
+}
+
+export async function addSnapshot(db: Db, sceneId: string, content: string, kind: SnapshotKind, label: string | null = null) {
+  const snap = await db.sceneSnapshot.create({ data: { sceneId, content, chars: countChars(content), kind, label: label?.trim().slice(0, 60) || null } });
+  if (kind !== "manual") {
+    const old = await db.sceneSnapshot.findMany({ where: { sceneId, kind: { not: "manual" } }, orderBy: { createdAt: "desc" }, skip: SNAPSHOT_KEEP_AUTO, select: { id: true } });
+    if (old.length) await db.sceneSnapshot.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
+  }
+  return snap;
+}
+
+/** 手で版を残す（保存済みの本文を残す。直前と同じ本文なら名前だけ付け直す） */
+export async function saveSnapshot(db: Db, sceneId: string, label: string | null) {
+  const s = await db.scene.findUnique({ where: { id: sceneId }, select: { content: true } });
+  if (!s) throw new NotFoundError("シーン");
+  const content = s.content ?? "";
+  if (!content.trim()) throw new AppError("本文がまだないので、版を残せません", "VALIDATION");
+  return addSnapshot(db, sceneId, content, "manual", label);
+}
+
+export async function listSnapshots(db: Db, sceneId: string) {
+  return db.sceneSnapshot.findMany({ where: { sceneId }, orderBy: { createdAt: "desc" }, select: { id: true, chars: true, kind: true, label: true, createdAt: true } });
+}
+export async function getSnapshot(db: Db, id: string) {
+  const s = await db.sceneSnapshot.findUnique({ where: { id }, select: { id: true, sceneId: true, content: true, kind: true, label: true, createdAt: true } });
+  if (!s) throw new NotFoundError("版");
+  return s;
+}
+export async function deleteSnapshot(db: Db, id: string) {
+  await db.sceneSnapshot.deleteMany({ where: { id } });
 }
