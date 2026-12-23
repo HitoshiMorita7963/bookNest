@@ -50,7 +50,7 @@ export interface SceneEditorProps {
   plot?: { summary: string; plan: Plan; characters: { id: string; name: string }[] };
   /** 作品のしおり（ほかのシーンにあることもある） */
   bookmark?: BookmarkView | null;
-  /** 開いたらしおりの場所を出す（目次の「しおりから読む」から来たとき） */
+  /** 開いたらしおりの場所を書く画面で出す（目次の「しおりから」から来たとき） */
   jumpToMark?: boolean;
 }
 
@@ -193,8 +193,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const [content, setContent] = useState(scene.content);
   const [status, setStatus] = useState(scene.status);
   const [save, setSave] = useState<SaveState>("saved");
-  // しおりから開いたときは、読むためのプレビューで開く
-  const [mode, setMode] = useState<"write" | "preview">(jumpToMark && bookmark?.sceneId === scene.id ? "preview" : "write");
+  const [mode, setMode] = useState<"write" | "preview">("write");
   const [mark, setMark] = useState<BookmarkView | null>(bookmark);
   const [markOpen, setMarkOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -390,14 +389,15 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
     if (mode === "write") {
       const el = area.current;
       if (!el) return;
-      el.setSelectionRange(markPos, markPos);
-      reveal(el, markPos);
+      // しおりの行を選んで見せる（そのまま推敲できるよう、書く欄にカーソルを置く）
+      const end = el.value.indexOf("\n", markPos);
+      selectAndReveal(el, markPos, end < 0 ? el.value.length : end);
     } else {
       document.querySelector(`[aria-label="プレビュー"] [data-line="${markLine}"]`)?.scrollIntoView({ block: "center", inline: "center" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mark, scene.id, markPos, markLine, mode]);
-  // 目次の「しおりから読む」から来たら、開いたときにしおりの場所を出す
+  // 目次の「しおりから推敲する」から来たら、開いたときにしおりの場所を出す
   const jumped = useRef(false);
   useEffect(() => {
     if (!jumpToMark || jumped.current || !markHere) return;

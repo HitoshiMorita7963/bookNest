@@ -29,7 +29,7 @@ export function ResumeCard({ toc }: { toc: Toc }) {
   );
 }
 
-/** 「しおりから読む」：しおりを置いたシーンを開き、その場所を出す */
+/** 「しおりから推敲」：しおりを置いたシーンを書く画面で開き、その行を選ぶ */
 export function BookmarkCard({ bookmark }: { bookmark: BookmarkView | null }) {
   if (!bookmark) return null;
   return (
@@ -38,7 +38,7 @@ export function BookmarkCard({ bookmark }: { bookmark: BookmarkView | null }) {
         <Bookmark className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">しおりから読む</span>
+        <span className="block font-semibold">しおりから推敲する</span>
         <span className="block truncate text-sm text-muted-foreground">
           {bookmark.chapterTitle} ・ {bookmark.sceneTitle}
         </span>
