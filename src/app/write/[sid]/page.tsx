@@ -6,15 +6,16 @@ import { aiAvailable } from "@/server/ai/librarian";
 import { aiConfig } from "@/server/ai/config";
 import { currentPageFormat } from "@/server/page-format";
 import { parsePlan } from "@/lib/plan";
+import { projectBookmark } from "@/server/services/bookmark";
 
 export const metadata = { title: "執筆" };
 
 /** 執筆画面：アプリのメニューを出さず、本文だけに集中できる全画面のエディタ */
-export default async function WritePage({ params }: { params: Promise<{ sid: string }> }) {
-  const { sid } = await params;
+export default async function WritePage({ params, searchParams }: { params: Promise<{ sid: string }>; searchParams: Promise<{ mark?: string }> }) {
+  const [{ sid }, { mark }] = await Promise.all([params, searchParams]);
   const [s, ai, pageFormat] = await Promise.all([sceneForWriting(prisma, sid), aiAvailable(prisma), currentPageFormat()]);
   if (!s) notFound();
-  const [row, characters, world, rules] = await Promise.all([
+  const [row, characters, world, rules, bookmark] = await Promise.all([
     prisma.scene.findUnique({ where: { id: s.id }, select: { summary: true, plan: true } }),
     prisma.character.findMany({
       where: { projectId: s.project.id },
@@ -23,6 +24,7 @@ export default async function WritePage({ params }: { params: Promise<{ sid: str
     }),
     prisma.worldSetting.findMany({ where: { projectId: s.project.id }, orderBy: { createdAt: "asc" }, select: { id: true, title: true, category: true, content: true } }),
     prisma.termRule.findMany({ where: { projectId: s.project.id }, orderBy: { createdAt: "asc" }, select: { preferred: true, variants: true } }),
+    projectBookmark(prisma, s.project.id),
   ]);
   return (
     <SceneEditor
@@ -38,6 +40,8 @@ export default async function WritePage({ params }: { params: Promise<{ sid: str
       codex={{ characters, world }}
       terms={rules.map((r) => ({ preferred: r.preferred, variants: r.variants.split("\n").filter(Boolean) }))}
       otherLines={s.otherLines}
+      bookmark={bookmark}
+      jumpToMark={mark === "1"}
       plot={{ summary: row?.summary ?? "", plan: parsePlan(row?.plan), characters: characters.map((c) => ({ id: c.id, name: c.name })) }}
     />
   );

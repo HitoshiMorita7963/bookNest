@@ -9,6 +9,11 @@ export const MANUSCRIPT_CSS = `
 .ms-paper h3 { font-size: 1.05em; font-weight: 700; margin: 2em 0 1em; }
 .ms-paper .ms-break { text-align: center; margin: 1.2em 0; }
 .ms-paper rt { font-size: 0.5em; }
+/* しおり：読んだところの段落に色と印を付ける。置く場所を選ぶあいだは段落を押せるように見せる */
+.ms-paper .ms-mark { background: #fff1c2; border-radius: 4px; scroll-margin: 30dvh; }
+.ms-paper .ms-mark-flag { margin-inline-end: 0.25em; font-size: 0.85em; user-select: none; }
+.ms-picking p:not(.ms-blank) { cursor: pointer; border-radius: 4px; }
+.ms-picking p:not(.ms-blank):hover { background: #e8efff; }
 .ms-paper .ms-emph { font-style: normal; text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; }
 /* 縦書きは中身に合わせて横に広がるので、幅を置き場所に合わせて固定し、はみ出した分は枠の中で横にスクロールする */
 .ms-vertical { writing-mode: vertical-rl; width: 100%; max-width: 100%; height: 72dvh; overflow-x: auto; overscroll-behavior-x: contain; }

@@ -15,6 +15,7 @@ import * as plotSheet from "@/server/services/plot-sheet";
 import * as characterSheet from "@/server/services/character-sheet";
 import * as contest from "@/server/services/contest";
 import * as storyTimeline from "@/server/services/story-timeline";
+import * as bookmark from "@/server/services/bookmark";
 import type { PlanInput } from "@/lib/plan";
 import { syncSheetLater } from "@/server/sheets-sync";
 
@@ -171,6 +172,16 @@ async function quiet<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   } catch (e) {
     return toUserError(e);
   }
+}
+/** しおりを置く。執筆画面を作り直さないよう、画面の更新はしない（目次は開くたびに読み直す） */
+export async function setBookmarkAction(sceneId: string, pos: number, anchor: string) {
+  return quiet(async () => {
+    await bookmark.setBookmark(prisma, sceneId, pos, anchor);
+    return bookmark.projectBookmarkOfScene(prisma, sceneId);
+  });
+}
+export async function clearBookmarkAction(projectId: string) {
+  return quiet(async () => void (await bookmark.clearBookmark(prisma, projectId)));
 }
 export async function saveSnapshotAction(sceneId: string, label: string | null) {
   return quiet(async () => ({ id: (await writing.saveSnapshot(prisma, sceneId, label)).id }));

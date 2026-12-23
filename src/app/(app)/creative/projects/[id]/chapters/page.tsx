@@ -7,7 +7,8 @@ import { projectToc } from "@/server/services/writing";
 import { SectionTitle } from "@/components/books/bits";
 import { ChapterSheetButton } from "@/components/creative/project-forms";
 import { PageFormatSelect } from "@/components/writing/page-format-select";
-import { ProjectToc, ResumeCard } from "@/components/writing/project-toc";
+import { BookmarkCard, ProjectToc, ResumeCard } from "@/components/writing/project-toc";
+import { projectBookmark } from "@/server/services/bookmark";
 import { Button } from "@/components/ui/button";
 import { ContestList } from "@/components/creative/contest-list";
 import { projectContests } from "@/server/services/contest";
@@ -17,10 +18,11 @@ export const metadata = { title: "本文" };
 export default async function ChaptersPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const format = await currentPageFormat();
-  const [toc, contests] = await Promise.all([projectToc(prisma, id, PAGE_FORMATS[format].cols), projectContests(prisma, id)]);
+  const [toc, contests, bookmark] = await Promise.all([projectToc(prisma, id, PAGE_FORMATS[format].cols), projectContests(prisma, id), projectBookmark(prisma, id)]);
   return (
     <div className="space-y-4">
       <ResumeCard toc={toc} />
+      <BookmarkCard bookmark={bookmark} />
       <section>
         <SectionTitle
           action={

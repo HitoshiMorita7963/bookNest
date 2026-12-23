@@ -423,6 +423,7 @@ model NovelProject {
   sceneLinks    SceneLink[]
   termRules     TermRule[]
   contests      Contest[]
+  bookmark      SceneBookmark?
   links         CreativeLink[]          @relation("linkProject")
 
   @@index([status])
@@ -544,6 +545,7 @@ model Scene {
   linksFrom SceneLink[]    @relation("sceneLinkFrom")
   linksTo   SceneLink[]    @relation("sceneLinkTo")
   snapshots SceneSnapshot[]
+  bookmarks SceneBookmark[]
 
   @@index([chapterId])
 }
@@ -564,6 +566,24 @@ model SceneSnapshot {
   scene Scene @relation(fields: [sceneId], references: [id], onDelete: Cascade)
 
   @@index([sceneId, createdAt])
+}
+
+/**
+ * しおり：本文の読んだところ。作品ごとに1つ（置き直すと前のしおりは外れる）。
+ * pos は本文の何文字目か。anchor はその位置から先の数十字で、本文を書き直して位置がずれても探し直せるようにする
+ */
+model SceneBookmark {
+  id        String   @id @default(cuid())
+  projectId String   @unique
+  sceneId   String
+  pos       Int      @default(0)
+  anchor    String   @default("")
+  updatedAt DateTime @updatedAt
+
+  project NovelProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scene   Scene        @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+
+  @@index([sceneId])
 }
 
 /**

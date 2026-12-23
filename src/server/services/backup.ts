@@ -44,6 +44,7 @@ const TABLES = [
   "scene",
   "sceneLink",
   "sceneSnapshot",
+  "sceneBookmark",
   "termRule",
   "contest",
   "creativeKnowledge",
@@ -212,7 +213,7 @@ async function plan(db: Db, f: BackupFile): Promise<Plan> {
   }
   counts.book = { total: books.length, duplicate: dupBooks };
 
-  for (const table of ["readingRecord", "readingSession", "readingGoal", "quote", "knowledgeNote", "readingPath", "creativeNote", "novelProject", "character", "characterRelationship", "worldSetting", "plot", "chapter", "scene", "sceneLink", "sceneSnapshot", "termRule", "contest", "creativeKnowledge", "creativeKnowledgeRelation", "creativeKnowledgeReference", "creativeKnowledgeSource", "creativeLink", "aIConversation", "aIMessage"] as const) {
+  for (const table of ["readingRecord", "readingSession", "readingGoal", "quote", "knowledgeNote", "readingPath", "creativeNote", "novelProject", "character", "characterRelationship", "worldSetting", "plot", "chapter", "scene", "sceneLink", "sceneSnapshot", "sceneBookmark", "termRule", "contest", "creativeKnowledge", "creativeKnowledgeRelation", "creativeKnowledgeReference", "creativeKnowledgeSource", "creativeLink", "aIConversation", "aIMessage"] as const) {
     const rows = t[table] ?? [];
     const existing = new Set((await delegate(db, table).findMany()).map((r) => String(r.id)));
     let dup = 0;
@@ -268,6 +269,7 @@ const FK: Partial<Record<Table, Record<string, string>>> = {
   scene: { chapterId: "chapter" },
   sceneLink: { projectId: "novelProject", fromId: "scene", toId: "scene" },
   sceneSnapshot: { sceneId: "scene" },
+  sceneBookmark: { projectId: "novelProject", sceneId: "scene" },
   termRule: { projectId: "novelProject" },
   contest: { projectId: "novelProject" },
   creativeKnowledgeCategory: { knowledgeId: "creativeKnowledge" },
