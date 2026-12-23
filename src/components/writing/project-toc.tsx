@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { ChevronRight, ClipboardList, PenLine } from "lucide-react";
+import { Bookmark, ChevronRight, ClipboardList, PenLine } from "lucide-react";
 import { formatPages, type PageFormat } from "@/lib/page-format";
 import { EmptyState } from "@/components/books/bits";
 import { SceneStatusBadge } from "@/components/creative/bits";
 import { MoveButtons, SceneSheetButton } from "@/components/creative/project-forms";
 import type { projectToc } from "@/server/services/writing";
+import type { BookmarkView } from "@/server/services/bookmark";
 
 type Toc = Awaited<ReturnType<typeof projectToc>>;
 
@@ -24,6 +25,26 @@ export function ResumeCard({ toc }: { toc: Toc }) {
         </span>
       </span>
       <ChevronRight className="size-5 text-primary" />
+    </Link>
+  );
+}
+
+/** 「しおりから読む」：しおりを置いたシーンを開き、その場所を出す */
+export function BookmarkCard({ bookmark }: { bookmark: BookmarkView | null }) {
+  if (!bookmark) return null;
+  return (
+    <Link href={`/write/${bookmark.sceneId}?mark=1`} className="flex items-center gap-3 rounded-2xl border border-amber-300/70 bg-amber-50 p-4 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/30 dark:hover:bg-amber-950/50">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-amber-950">
+        <Bookmark className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">しおりから読む</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {bookmark.chapterTitle} ・ {bookmark.sceneTitle}
+        </span>
+        {bookmark.excerpt ? <span className="block truncate text-xs text-muted-foreground">「{bookmark.excerpt}」</span> : null}
+      </span>
+      <ChevronRight className="size-5 text-amber-700 dark:text-amber-400" />
     </Link>
   );
 }

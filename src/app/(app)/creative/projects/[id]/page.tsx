@@ -13,7 +13,8 @@ import { ContestSheetButton, DeleteProjectButton } from "@/components/creative/p
 import { ContestList } from "@/components/creative/contest-list";
 import { projectContests } from "@/server/services/contest";
 import { SceneStatusBadge } from "@/components/creative/bits";
-import { ResumeCard } from "@/components/writing/project-toc";
+import { BookmarkCard, ResumeCard } from "@/components/writing/project-toc";
+import { projectBookmark } from "@/server/services/bookmark";
 import { SCENE_STATUSES } from "@/lib/constants";
 
 export const metadata = { title: "小説プロジェクト" };
@@ -25,12 +26,13 @@ export const metadata = { title: "小説プロジェクト" };
 export default async function ProjectOverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const pageFormat = await currentPageFormat();
-  const [p, refs, timeline, toc, contests] = await Promise.all([
+  const [p, refs, timeline, toc, contests, bookmark] = await Promise.all([
     getProject(prisma, id),
     projectReferences(prisma, id),
     projectTimeline(prisma, id),
     projectToc(prisma, id, PAGE_FORMATS[pageFormat].cols),
     projectContests(prisma, id),
+    projectBookmark(prisma, id),
   ]);
   if (!p) notFound();
   const base = `/creative/projects/${p.id}`;
@@ -70,6 +72,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
       {/* 執筆：続きを書く・進み具合 → 目次は「本文」タブ */}
       <section className="space-y-3" aria-label="執筆">
         <ResumeCard toc={toc} />
+        <BookmarkCard bookmark={bookmark} />
         <Link href={`${base}/chapters`} className="block rounded-2xl border bg-card p-4 hover:bg-accent/40">
           <div className="flex items-center gap-2">
             <span className="font-semibold">📖 本文</span>

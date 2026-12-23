@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, History, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
+import { AlertTriangle, Bookmark, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, History, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
 import { PlanSummary } from "@/components/creative/plan-board";
 import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,9 @@ import { SCENE_STATUSES, SCENE_STATUS_LABEL, type SceneStatus } from "@/lib/cons
 import { countChars, countLines } from "@/lib/manuscript";
 import { PAGE_FORMATS, formatPages, type PageFormat } from "@/lib/page-format";
 import { cn } from "@/lib/utils";
-import { saveSceneContentAction, setSceneStatusAction } from "@/server/actions/creative";
+import { clearBookmarkAction, saveSceneContentAction, setBookmarkAction, setSceneStatusAction } from "@/server/actions/creative";
+import { bookmarkAnchor, bookmarkExcerpt, lineAt, lineStarts, locateBookmark } from "@/lib/bookmark";
+import type { BookmarkView } from "@/server/services/bookmark";
 import { PageFormatSelect } from "./page-format-select";
 import { ProofreadPanel } from "./proofread-panel";
 import { CodexPanel } from "./codex-panel";
@@ -46,6 +48,10 @@ export interface SceneEditorProps {
   otherLines: Record<PageFormat, number>;
   /** このシーンのプロット（5W1H・感情）。書きながら見られるようにする */
   plot?: { summary: string; plan: Plan; characters: { id: string; name: string }[] };
+  /** 作品のしおり（ほかのシーンにあることもある） */
+  bookmark?: BookmarkView | null;
+  /** 開いたらしおりの場所を出す（目次の「しおりから読む」から来たとき） */
+  jumpToMark?: boolean;
 }
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -178,7 +184,7 @@ const TOOLS: { label: string; title: string; run: (el: HTMLTextAreaElement) => v
   { label: "――", title: "ダッシュ2つ", run: (el) => wrapSelection(el, "――") },
 ];
 
-export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, codex, terms, plot }: SceneEditorProps) {
+export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, codex, terms, plot, bookmark = null, jumpToMark = false }: SceneEditorProps) {
   const [codexOpen, setCodexOpen] = useState(false);
   const [format, setFormat] = useState(pageFormat);
   const { cols } = PAGE_FORMATS[format];
@@ -187,7 +193,11 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const [content, setContent] = useState(scene.content);
   const [status, setStatus] = useState(scene.status);
   const [save, setSave] = useState<SaveState>("saved");
-  const [mode, setMode] = useState<"write" | "preview">("write");
+  // しおりから開いたときは、読むためのプレビューで開く
+  const [mode, setMode] = useState<"write" | "preview">(jumpToMark && bookmark?.sceneId === scene.id ? "preview" : "write");
+  const [mark, setMark] = useState<BookmarkView | null>(bookmark);
+  const [markOpen, setMarkOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   // 縦書き：書く画面・プレビューの両方。この端末に覚える（ブラウザだけで描画するので localStorage を直接読める）
   const [vertical, setVerticalState] = useState(() => readPref(VERTICAL_KEY) === "1");
   const setVertical = (v: boolean) => {
@@ -220,6 +230,10 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const chars = useMemo(() => countChars(deferred), [deferred]);
   const lines = useMemo(() => countLines(deferred, cols), [deferred, cols]);
   const startChars = useMemo(() => countChars(scene.content), [scene.content]);
+  // しおりがこのシーンにあれば、今の本文での位置と、プレビューの何行目か
+  const markHere = mark?.sceneId === scene.id ? mark : null;
+  const markPos = useMemo(() => (markHere ? locateBookmark(deferred, markHere.pos, markHere.anchor) : null), [deferred, markHere]);
+  const markLine = useMemo(() => (markPos === null ? null : lineAt(lineStarts(deferred), markPos)), [deferred, markPos]);
 
   const doSave = useCallback(
     async (force = false): Promise<boolean> => {
@@ -344,6 +358,53 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
     toast.success(end > start ? "書き直しました" : "続きを挿入しました");
   }
 
+  /** 本文の pos 文字目にしおりを置く（作品に1つ。前のしおりは外れる） */
+  async function placeMark(pos: number) {
+    setPicking(false);
+    const text = contentRef.current;
+    const res = await setBookmarkAction(scene.id, pos, bookmarkAnchor(text, pos));
+    if (!res.ok) return void toast.error(res.error);
+    // サーバーは保存済みの本文で位置を探し直すので、画面ではいま書いている本文の位置を使う
+    if (res.data) setMark({ ...res.data, pos, anchor: bookmarkAnchor(text, pos), excerpt: bookmarkExcerpt(bookmarkAnchor(text, pos)) });
+    toast.success("しおりを置きました");
+  }
+  function placeMarkAtCursor() {
+    if (mode === "preview") return setPicking(true);
+    const el = area.current;
+    if (!el) return;
+    // 行の途中なら、その行の頭に置く（プレビューでも同じ段落に印が付く）
+    const a = el.selectionStart;
+    void placeMark(el.value.lastIndexOf("\n", a - 1) + 1);
+  }
+  async function removeMark() {
+    const res = await clearBookmarkAction(project.id);
+    if (!res.ok) return void toast.error(res.error);
+    setMark(null);
+    toast.success("しおりを外しました");
+  }
+  /** しおりの場所を出す。ほかのシーンにあれば、そのシーンを開く */
+  const showMark = useCallback(() => {
+    if (!mark) return;
+    if (mark.sceneId !== scene.id) return void go(`/write/${mark.sceneId}?mark=1`);
+    if (markPos === null) return;
+    if (mode === "write") {
+      const el = area.current;
+      if (!el) return;
+      el.setSelectionRange(markPos, markPos);
+      reveal(el, markPos);
+    } else {
+      document.querySelector(`[aria-label="プレビュー"] [data-line="${markLine}"]`)?.scrollIntoView({ block: "center", inline: "center" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mark, scene.id, markPos, markLine, mode]);
+  // 目次の「しおりから読む」から来たら、開いたときにしおりの場所を出す
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!jumpToMark || jumped.current || !markHere) return;
+    jumped.current = true;
+    requestAnimationFrame(() => showMark());
+  }, [jumpToMark, markHere, showMark]);
+
   async function go(href: string) {
     if (await flush()) router.push(href);
     else toast.error("本文を保存できませんでした。通信状態を確かめて、もう一度お試しください");
@@ -388,6 +449,9 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
               </option>
             ))}
           </NativeSelect>
+          <Button variant={markOpen ? "secondary" : "ghost"} size="icon-sm" aria-label={markHere ? "しおり（このシーンにあります）" : "しおり"} aria-expanded={markOpen} onClick={() => setMarkOpen((v) => !v)}>
+            <Bookmark className={markHere ? "fill-amber-400 text-amber-600" : undefined} />
+          </Button>
           <Button variant={codexOpen ? "secondary" : "ghost"} size="icon-sm" aria-label="本文に出てくる人物・世界観の設定" aria-expanded={codexOpen} onClick={() => setCodexOpen((v) => !v)}>
             <BookUser />
           </Button>
@@ -483,6 +547,39 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         </div>
       </header>
 
+      {markOpen ? (
+        <section aria-label="しおり" className="shrink-0 border-b bg-card px-4 py-2.5">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 text-sm">
+            <p className="min-w-0 flex-1">
+              {mark ? (
+                <>
+                  🔖 {markHere ? "このシーン" : `${mark.chapterTitle} ・ ${mark.sceneTitle}`}
+                  {mark.excerpt ? <span className="ml-1 text-muted-foreground">「{mark.excerpt}」</span> : null}
+                </>
+              ) : (
+                <span className="text-muted-foreground">🔖 しおりはまだありません。読んだところに置いておくと、目次からそこへ戻れます。</span>
+              )}
+            </p>
+            <div className="flex shrink-0 gap-1.5">
+              <Button size="sm" variant={picking && mode === "preview" ? "secondary" : "default"} onPointerDown={(e) => e.preventDefault()} onClick={() => (mode === "preview" && picking ? setPicking(false) : placeMarkAtCursor())}>
+                {mode === "write" ? "カーソルの行に置く" : picking ? "選ぶのをやめる" : "段落を選んで置く"}
+              </Button>
+              {mark ? (
+                <Button size="sm" variant="outline" onClick={showMark}>
+                  しおりへ移動
+                </Button>
+              ) : null}
+              {mark ? (
+                <Button size="sm" variant="ghost" onClick={() => void removeMark()}>
+                  外す
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          {picking && mode === "preview" ? <p className="mx-auto mt-1.5 max-w-3xl text-xs text-primary">読んだところの段落を押してください。</p> : null}
+        </section>
+      ) : null}
+
       {plot && showPlot ? (
         <section aria-label="このシーンのプロット" className="max-h-[40dvh] shrink-0 overflow-y-auto border-b bg-card px-4 py-3">
           <div className="mx-auto max-w-3xl">
@@ -574,9 +671,13 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           />
         ) : (
           <div className="mx-auto max-w-3xl p-4">
-            <article className={cn("ms-paper rounded-lg border px-6 py-8 shadow-sm", vertical && "ms-vertical")} aria-label="プレビュー">
+            <article className={cn("ms-paper rounded-lg border px-6 py-8 shadow-sm", vertical && "ms-vertical", picking && "ms-picking")} aria-label="プレビュー">
               <h3>{scene.title}</h3>
-              {content.trim() ? <ManuscriptBody content={content} /> : <p style={{ color: "#888" }}>まだ本文がありません。</p>}
+              {content.trim() ? (
+                <ManuscriptBody content={content} markLine={markLine} onPick={picking ? (i) => void placeMark(lineStarts(content)[i] ?? 0) : undefined} />
+              ) : (
+                <p style={{ color: "#888" }}>まだ本文がありません。</p>
+              )}
             </article>
           </div>
         )}
