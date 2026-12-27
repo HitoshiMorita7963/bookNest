@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { QUOTE_KINDS } from "@/lib/quote-kinds";
 import { BOOK_STATUSES, GOAL_TYPES, RECORD_STATUSES } from "./constants";
 
 const optText = (max: number) =>
@@ -130,6 +131,8 @@ export const quoteInputSchema = z.object({
   isFavorite: z.boolean().optional().default(false),
   /** 新しく保存するときに一緒につなげる知識（編集ではその場で保存するので使わない） */
   knowledgeIds: z.array(z.string().max(50)).max(50).default([]),
+  /** 分類。渡さなければ、更新では今のまま */
+  kinds: z.array(z.enum(QUOTE_KINDS)).max(QUOTE_KINDS.length).optional(),
 });
 export type QuoteInput = z.input<typeof quoteInputSchema>;
 

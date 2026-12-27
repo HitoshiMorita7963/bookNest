@@ -11,6 +11,8 @@ import { AiQuoteAnalysis } from "@/components/ai/ai-quote-analysis";
 import { CreativeUsageSection } from "@/components/creative/usage-section";
 import { ReadMore } from "@/components/ui/read-more";
 import { QuoteKnowledgeSection } from "@/components/knowledge/quote-knowledge-section";
+import { parseKinds } from "@/lib/quote-kinds";
+import { KindLinks } from "@/components/quotes/quote-card";
 import { quoted } from "@/lib/quote-marks";
 import { QuoteForm } from "@/components/quotes/quote-form";
 import { Button } from "@/components/ui/button";
@@ -55,6 +57,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
               pageNumber: q.pageNumber ?? "",
               note: q.note ?? "",
               tags: q.tags.map((t) => t.tag.name).join("、"),
+              kinds: parseKinds(q.kinds),
               isFavorite: q.isFavorite,
               book: q.book ? { id: q.book.id, title: q.book.title, coverImage: q.book.coverImage } : null,
               originalImage: q.originalImage,
@@ -79,6 +82,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           ) : page ? (
             <p className="text-sm text-muted-foreground">{page}</p>
           ) : null}
+          <KindLinks kinds={q.kinds} />
           {q.tags.length ? (
             <div className="flex flex-wrap gap-1.5">
               {q.tags.map((t) => (

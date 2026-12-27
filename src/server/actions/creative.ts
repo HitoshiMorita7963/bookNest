@@ -16,6 +16,7 @@ import * as characterSheet from "@/server/services/character-sheet";
 import * as contest from "@/server/services/contest";
 import * as storyTimeline from "@/server/services/story-timeline";
 import * as bookmark from "@/server/services/bookmark";
+import * as quotePanel from "@/server/services/quote-panel";
 import type { PlanInput } from "@/lib/plan";
 import { syncSheetLater } from "@/server/sheets-sync";
 
@@ -172,6 +173,20 @@ async function quiet<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   } catch (e) {
     return toUserError(e);
   }
+}
+/** 執筆画面の「参考フレーズ」。書いている画面を作り直さないよう、画面の更新はしない */
+export async function panelQuotesAction(sceneId: string, query: { scope: quotePanel.PanelScope; kind?: string; q?: string; page?: number }) {
+  return quiet(() => quotePanel.panelQuotes(prisma, sceneId, { ...query, q: query.q?.slice(0, 100) }));
+}
+export async function linkSceneQuoteAction(sceneId: string, quoteId: string, purpose: string | null = null) {
+  return quiet(async () => void (await creative.createLink(prisma, { source: { kind: "quote", id: quoteId }, target: { kind: "scene", id: sceneId }, purpose })));
+}
+export async function unlinkSceneQuoteAction(sceneId: string, quoteId: string) {
+  return quiet(() => quotePanel.unlinkSceneQuote(prisma, sceneId, quoteId));
+}
+export async function similarQuotesAction(content: string) {
+  // 見つけた位置を画面で選ぶので、前後の空白を落とすなどの整形はしない
+  return quiet(() => quotePanel.similarQuotes(prisma, content.slice(0, 200000)));
 }
 /** しおりを置く。執筆画面を作り直さないよう、画面の更新はしない（目次は開くたびに読み直す） */
 export async function setBookmarkAction(sceneId: string, pos: number, anchor: string) {

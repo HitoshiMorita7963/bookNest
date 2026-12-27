@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Bookmark, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, History, Loader2, PenLine, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
+import { AlertTriangle, Bookmark, BookUser, Check, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Eye, History, Loader2, PenLine, Quote, Settings2, Sparkles, SpellCheck2, Volume2 } from "lucide-react";
 import { PlanSummary } from "@/components/creative/plan-board";
 import type { Plan } from "@/lib/plan";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import type { BookmarkView } from "@/server/services/bookmark";
 import { PageFormatSelect } from "./page-format-select";
 import { ProofreadPanel } from "./proofread-panel";
 import { CodexPanel } from "./codex-panel";
+import { PhrasePanel } from "./phrase-panel";
 import { SnapshotPanel } from "./snapshot-panel";
 import type { Codex } from "@/lib/codex";
 import type { TermRuleLite } from "@/lib/proofread";
@@ -186,6 +187,7 @@ const TOOLS: { label: string; title: string; run: (el: HTMLTextAreaElement) => v
 
 export function SceneEditor({ scene, chapter, project, prev, next, ai, pageFormat, otherLines, codex, terms, plot, bookmark = null, jumpToMark = false }: SceneEditorProps) {
   const [codexOpen, setCodexOpen] = useState(false);
+  const [phrases, setPhrases] = useState(false);
   const [format, setFormat] = useState(pageFormat);
   const { cols } = PAGE_FORMATS[format];
   const [showPlot, setShowPlot] = useState(false);
@@ -452,7 +454,11 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           <Button variant={markOpen ? "secondary" : "ghost"} size="icon-sm" aria-label={markHere ? "しおり（このシーンにあります）" : "しおり"} aria-expanded={markOpen} onClick={() => setMarkOpen((v) => !v)}>
             <Bookmark className={markHere ? "fill-amber-400 text-amber-600" : undefined} />
           </Button>
-          <Button variant={codexOpen ? "secondary" : "ghost"} size="icon-sm" aria-label="本文に出てくる人物・世界観の設定" aria-expanded={codexOpen} onClick={() => setCodexOpen((v) => !v)}>
+          <Button variant={codexOpen ? "secondary" : "ghost"} size="icon-sm" aria-label="本文に出てくる人物・世界観の設定" aria-expanded={codexOpen} onClick={() => {
+              // 本文の横に出すパネルは1つだけにする
+              setPhrases(false);
+              setCodexOpen((v) => !v);
+            }}>
             <BookUser />
           </Button>
           <Button variant={history ? "secondary" : "ghost"} size="icon-sm" aria-label="本文の版（前の本文と見比べる・戻す）" aria-expanded={history} onClick={() => setHistory((v) => !v)}>
@@ -508,6 +514,19 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
               <SpellCheck2 className="size-3.5" /> 校正
             </button>
           ) : null}
+          <button
+            type="button"
+            title="参考フレーズ：保存したフレーズを、書きながら見返す"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setCodexOpen(false);
+              setPhrases((v) => !v);
+            }}
+            aria-expanded={phrases}
+            className={cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-sm", phrases ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
+          >
+            <Quote className="size-3.5" /> フレーズ
+          </button>
           {mode === "write" ? (
             TOOLS.map((t) => (
               <button
@@ -647,7 +666,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         </div>
       ) : null}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <main className="min-h-0 min-w-0 flex-1 overflow-auto">
         {mode === "write" ? (
           <textarea
@@ -682,6 +701,20 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           </div>
         )}
       </main>
+        {/* 参考フレーズ：広い画面では本文の横、狭い画面では下に出す */}
+        {phrases ? (
+          <PhrasePanel
+            sceneId={scene.id}
+            getContent={() => contentRef.current}
+            onSelect={(start, end) => {
+              setMode("write");
+              requestAnimationFrame(() => area.current && selectAndReveal(area.current, start, end));
+            }}
+            onOpen={(href) => void go(href)}
+            onClose={() => setPhrases(false)}
+            className="max-h-[50dvh] shrink-0 border-t lg:max-h-none lg:w-96 lg:border-t-0 lg:border-l"
+          />
+        ) : null}
         {/* 設定：広い画面では本文の横に出す */}
         {codexOpen ? <CodexPanel codex={codex} content={content} projectId={project.id} onClose={() => setCodexOpen(false)} onOpen={(href) => void go(href)} className="hidden w-80 shrink-0 border-l lg:block" /> : null}
       </div>

@@ -2,8 +2,10 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { Heart } from "lucide-react";
 import { TagChip } from "@/components/books/bits";
+import { cn } from "@/lib/utils";
 import { QuoteCardMenu } from "./quote-menu";
 import { ReadMore } from "@/components/ui/read-more";
+import { parseKinds } from "@/lib/quote-kinds";
 import { QUOTE_CLOSE, QUOTE_OPEN } from "@/lib/quote-marks";
 
 export interface QuoteCardData {
@@ -11,6 +13,8 @@ export interface QuoteCardData {
   text: string;
   pageNumber: string | null;
   note: string | null;
+  /** 分類（DB の値のまま） */
+  kinds?: string;
   isFavorite: boolean;
   createdAt: Date;
   tags: { tag: { name: string } }[];
@@ -21,6 +25,23 @@ export interface QuoteCardData {
 
 function pageLabel(p: string) {
   return /^\d+(-\d+)?$/.test(p) ? `p.${p}` : p;
+}
+
+/** 分類の表示。押すと、その分類のフレーズの一覧へ */
+export function KindLinks({ kinds, className }: { kinds?: string; className?: string }) {
+  const list = parseKinds(kinds);
+  if (!list.length) return null;
+  return (
+    <ul className={cn("flex flex-wrap gap-1.5", className)} aria-label="分類">
+      {list.map((k) => (
+        <li key={k}>
+          <Link href={`/quotes?kind=${encodeURIComponent(k)}`} className="inline-flex min-h-7 items-center rounded-full border border-primary/30 px-2.5 py-0.5 text-xs text-primary hover:bg-primary/10">
+            {k}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function QuoteCard({ quote, highlight, hideKnowledgeId }: { quote: QuoteCardData; highlight?: string; hideKnowledgeId?: string }) {
@@ -49,6 +70,7 @@ export function QuoteCard({ quote, highlight, hideKnowledgeId }: { quote: QuoteC
         {quote.isFavorite ? <Heart className="size-4 fill-rose-500 text-rose-500" aria-label="お気に入り" /> : null}
         <span className="ml-auto text-xs">{format(quote.createdAt, "yyyy/M/d")}</span>
       </div>
+      <KindLinks kinds={quote.kinds} className="relative z-10 mt-2" />
       {quote.tags.length ? (
         <div className="relative z-10 mt-2 flex flex-wrap gap-1.5">
           {quote.tags.map((t) => (
