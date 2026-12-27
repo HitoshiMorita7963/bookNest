@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { toUserError, type ActionResult } from "@/lib/errors";
+import { AppError, toUserError, type ActionResult } from "@/lib/errors";
 import { creativeUsesSchema, type CreativeUse, type QuoteInput } from "@/lib/validators";
+import { isQuoteKind } from "@/lib/quote-kinds";
 import * as quotes from "@/server/services/quotes";
 import { applyCreativeUses } from "@/server/services/creative-uses";
 import { syncSheetLater } from "@/server/sheets-sync";
@@ -53,6 +54,15 @@ export async function toggleFavoriteAction(id: string): Promise<ActionResult> {
     await quotes.toggleFavorite(prisma, id);
     syncSheetLater("quote", id);
     return done(undefined);
+  } catch (e) {
+    return toUserError(e);
+  }
+}
+
+export async function changeQuoteKindsAction(ids: string[], kind: string, on: boolean): Promise<ActionResult<{ changed: number }>> {
+  try {
+    if (!isQuoteKind(kind)) throw new AppError("分類を選んでください", "VALIDATION");
+    return done(await quotes.changeQuoteKinds(prisma, ids.slice(0, 500), kind, on));
   } catch (e) {
     return toUserError(e);
   }

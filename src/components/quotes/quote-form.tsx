@@ -11,6 +11,8 @@ import { BookCover } from "@/components/books/book-cover";
 import { SelectKnowledgeButton } from "@/components/knowledge/quote-knowledge-links";
 import { QueueCreativeUseButton, type QueuedCreativeUse } from "@/components/creative/use-in-creative";
 import { quoted } from "@/lib/quote-marks";
+import type { QuoteKind } from "@/lib/quote-kinds";
+import { KindChips } from "./kind-chips";
 import { SlotPortal } from "@/components/ui/slot-portal";
 import { createQuoteAction, listTagNamesAction, updateQuoteAction } from "@/server/actions/quotes";
 import { splitList, cn } from "@/lib/utils";
@@ -20,6 +22,7 @@ export interface QuoteFormValues {
   pageNumber: string;
   note: string;
   tags: string;
+  kinds: QuoteKind[];
   isFavorite: boolean;
   book: { id: string; title: string; coverImage: string | null } | null;
   originalImage: string | null;
@@ -92,6 +95,7 @@ export function QuoteForm({
         pageNumber: v.pageNumber,
         note: v.note,
         tags: currentTags,
+        kinds: v.kinds,
         isFavorite: v.isFavorite,
         bookId: v.book?.id ?? null,
         originalImage: image,
@@ -181,6 +185,13 @@ export function QuoteForm({
       <Field label="ページ" htmlFor="q-page" hint="例：142 / 142-143 / 序章 / 位置No.1234">
         <Input id="q-page" value={v.pageNumber} onChange={(e) => setV({ ...v, pageNumber: e.target.value })} maxLength={40} inputMode="text" />
       </Field>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium">
+          分類 <span className="text-xs font-normal text-muted-foreground">小説を書くときに探すため（付けなくても保存できます）</span>
+        </p>
+        <KindChips value={v.kinds} onChange={(kinds) => setV({ ...v, kinds })} />
+      </div>
 
       <Field label="タグ" htmlFor="q-tags" hint="「、」区切り">
         <Input id="q-tags" value={v.tags} onChange={(e) => setV({ ...v, tags: e.target.value })} placeholder="人生、仕事" />

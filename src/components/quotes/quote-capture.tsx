@@ -121,7 +121,7 @@ export function QuoteCapture({ initialBook }: { initialBook: QuoteFormValues["bo
     return uploadImage(blob, "quote");
   }
 
-  const initial: QuoteFormValues = { text, pageNumber: "", note: "", tags: "", isFavorite: false, book: initialBook, originalImage: null };
+  const initial: QuoteFormValues = { text, pageNumber: "", note: "", tags: "", kinds: [], isFavorite: false, book: initialBook, originalImage: null };
 
   if (step === "source") {
     return (

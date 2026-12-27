@@ -219,6 +219,8 @@ model Quote {
   note          String? // なぜ残したのか（自分のメモ）
   isFavorite    Boolean                      @default(false)
   isSample      Boolean                      @default(false)
+  // 分類（lib/quote-kinds.ts）。「|情景|心情|」の形で、なければ空
+  kinds         String                       @default("")
   createdAt     DateTime                     @default(now())
   updatedAt     DateTime                     @updatedAt
   book          Book?                        @relation(fields: [bookId], references: [id], onDelete: SetNull)

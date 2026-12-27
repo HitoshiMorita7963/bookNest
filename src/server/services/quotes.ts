@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import type { Db } from "@/lib/db";
 import { quoteInputSchema, type QuoteInput } from "@/lib/validators";
 import { NotFoundError } from "@/lib/errors";
+import { NO_KIND, isQuoteKind, joinKinds, parseKinds, type QuoteKind } from "@/lib/quote-kinds";
 import { cleanupOrphans, upsertTags } from "./books";
 import { deleteImageByUrl } from "./images";
 
@@ -37,6 +38,7 @@ export async function createQuote(db: Db, input: QuoteInput, opts: { isSample?: 
         originalImage: data.originalImage,
         isFavorite: data.isFavorite,
         isSample: opts.isSample ?? false,
+        kinds: joinKinds(data.kinds ?? []),
         tags: { create: tagIds.map((tagId) => ({ tagId })) },
       },
     });
@@ -72,6 +74,8 @@ export async function updateQuote(db: Db, id: string, input: QuoteInput) {
         note: data.note,
         originalImage: data.originalImage,
         isFavorite: data.isFavorite,
+        // 分類を渡さない呼び出しでは、付いている分類を変えない
+        ...(data.kinds ? { kinds: joinKinds(data.kinds) } : {}),
         tags: { create: tagIds.map((tagId) => ({ tagId })) },
       },
     });
@@ -101,6 +105,8 @@ export async function toggleFavorite(db: Db, id: string) {
 export interface QuoteQuery {
   q?: string;
   tag?: string;
+  /** 分類。NO_KIND なら分類を付けていないもの */
+  kind?: string;
   bookId?: string;
   authorId?: string;
   favorite?: boolean;
@@ -123,6 +129,8 @@ export function buildQuoteWhere(query: QuoteQuery): Prisma.QuoteWhereInput {
     });
   }
   if (query.tag) and.push({ tags: { some: { tag: { name: query.tag } } } });
+  if (query.kind === NO_KIND) and.push({ kinds: "" });
+  else if (isQuoteKind(query.kind)) and.push({ kinds: { contains: `|${query.kind}|` } });
   if (query.bookId) and.push({ bookId: query.bookId });
   if (query.authorId) and.push({ book: { authors: { some: { authorId: query.authorId } } } });
   if (query.favorite) and.push({ isFavorite: true });
@@ -138,6 +146,24 @@ export async function listQuotes(db: Db, query: QuoteQuery = {}) {
     db.quote.count({ where }),
   ]);
   return { items, total, hasMore: page * pageSize < total };
+}
+
+/** 複数のフレーズにまとめて分類を付ける・外す（ほかの分類は変えない） */
+export async function changeQuoteKinds(db: Db, ids: string[], kind: QuoteKind, on: boolean) {
+  const rows = await db.quote.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, kinds: true } });
+  // 同じ結果になるものをまとめて更新する
+  const groups = new Map<string, string[]>();
+  for (const r of rows) {
+    const now = parseKinds(r.kinds);
+    if (now.includes(kind) === on) continue;
+    const next = joinKinds(on ? [...now, kind] : now.filter((k) => k !== kind));
+    groups.set(next, [...(groups.get(next) ?? []), r.id]);
+  }
+  let changed = 0;
+  await db.$transaction(async (tx) => {
+    for (const [kinds, list] of groups) changed += (await tx.quote.updateMany({ where: { id: { in: list } }, data: { kinds } })).count;
+  });
+  return { changed };
 }
 
 export async function getQuote(db: Db, id: string) {
