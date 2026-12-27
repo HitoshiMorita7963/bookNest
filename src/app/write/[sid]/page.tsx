@@ -9,6 +9,8 @@ import { parsePlan } from "@/lib/plan";
 import { projectBookmark } from "@/server/services/bookmark";
 
 export const metadata = { title: "執筆" };
+/** AI（続き・校正・フレーズ探し）の返事を待てるようにする */
+export const maxDuration = 60;
 
 /** 執筆画面：アプリのメニューを出さず、本文だけに集中できる全画面のエディタ */
 export default async function WritePage({ params, searchParams }: { params: Promise<{ sid: string }>; searchParams: Promise<{ mark?: string }> }) {

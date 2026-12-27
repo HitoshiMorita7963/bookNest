@@ -8,6 +8,7 @@ import { analyzeQuote, organizeNotes, summarizeTrends, type OrganizedNotes, type
 import { aiErrorMessage } from "@/server/ai/provider";
 import { continueScene, rewriteSceneText, type ContinueLength, type RewriteMode } from "@/server/ai/writer";
 import { proofreadScene, type AiProofIssue } from "@/server/ai/proofreader";
+import { findPhrases, type FindPhrasesInput } from "@/server/ai/phrase-finder";
 import type { InsightPeriod } from "@/server/services/insights";
 
 async function guard(): Promise<ActionResult<never> | null> {
@@ -151,5 +152,18 @@ export async function proofreadSceneAction(sceneId: string, text: string): Promi
   } catch (e) {
     const u = toUserError(e);
     return u.code === "INTERNAL" ? { ok: false, error: aiErrorMessage(e) } : u;
+  }
+}
+
+/* ---------- 執筆画面：書きたい場面に合うフレーズを、保存した中から AI で探す ---------- */
+
+export async function findPhrasesAction(sceneId: string, input: FindPhrasesInput) {
+  const g = await guard();
+  if (g) return g;
+  try {
+    return { ok: true as const, data: await findPhrases(prisma, sceneId, input) };
+  } catch (e) {
+    const u = toUserError(e);
+    return u.code === "INTERNAL" ? { ok: false as const, error: aiErrorMessage(e) } : u;
   }
 }

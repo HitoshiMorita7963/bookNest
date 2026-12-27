@@ -516,7 +516,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           ) : null}
           <button
             type="button"
-            title="参考フレーズ：保存したフレーズを、書きながら見返す"
+            title="参考フレーズ：書く参考になるフレーズを、保存した中から探す"
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => {
               setCodexOpen(false);
@@ -705,6 +705,12 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         {phrases ? (
           <PhrasePanel
             sceneId={scene.id}
+            ai={ai}
+            getPassage={() => {
+              const text = contentRef.current;
+              const at = area.current?.selectionStart ?? text.length;
+              return { before: text.slice(Math.max(0, at - 1500), at), after: text.slice(at, at + 500) };
+            }}
             getContent={() => contentRef.current}
             onSelect={(start, end) => {
               setMode("write");

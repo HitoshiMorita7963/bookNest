@@ -1,5 +1,5 @@
 /**
- * 執筆画面の「参考フレーズ」：保存したフレーズを、書いている横で見返す。
+ * 執筆画面の「参考フレーズ」：保存したフレーズから、書く参考になるものを探す。
  */
 import type { Prisma } from "@prisma/client";
 import type { Db } from "@/lib/db";
@@ -8,7 +8,7 @@ import { parseKinds, type QuoteKind } from "@/lib/quote-kinds";
 import { findSimilar } from "@/lib/similar-text";
 import { buildQuoteWhere } from "./quotes";
 
-export const PANEL_SCOPES = ["scene", "project", "favorite", "all"] as const;
+export const PANEL_SCOPES = ["novel", "all", "favorite", "project", "scene"] as const;
 export type PanelScope = (typeof PANEL_SCOPES)[number];
 const PAGE = 30;
 
@@ -29,32 +29,36 @@ async function sceneProject(db: Db, sceneId: string) {
   return s.chapter.projectId;
 }
 
-export async function panelQuotes(db: Db, sceneId: string, query: { scope: PanelScope; kind?: string; q?: string; page?: number }) {
+export interface PanelFilter {
+  scope: PanelScope;
+  kind?: string;
+  q?: string;
+}
+
+/** 範囲・分類・言葉から、探すフレーズの条件を作る */
+export async function panelWhere(db: Db, sceneId: string, query: PanelFilter): Promise<{ where: Prisma.QuoteWhereInput }> {
   const projectId = await sceneProject(db, sceneId);
   const and: Prisma.QuoteWhereInput[] = [buildQuoteWhere({ q: query.q, kind: query.kind, favorite: query.scope === "favorite" })];
+  if (query.scope === "novel") and.push({ book: { genre: "小説" } });
   if (query.scope === "scene") and.push({ creativeLinks: { some: { sceneId } } });
   if (query.scope === "project") and.push({ creativeLinks: { some: { projectId } } });
-  const where = { AND: and };
-  const take = PAGE * Math.min(20, Math.max(1, Math.floor(query.page ?? 1) || 1));
-  const [rows, total] = await Promise.all([
-    db.quote.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      take,
-      select: {
-        id: true,
-        text: true,
-        note: true,
-        pageNumber: true,
-        kinds: true,
-        book: { select: { title: true, authors: { orderBy: { position: "asc" }, select: { author: { select: { name: true } } } } } },
-        tags: { select: { tag: { select: { name: true } } } },
-        creativeLinks: { where: { sceneId }, select: { id: true }, take: 1 },
-      },
-    }),
-    db.quote.count({ where }),
-  ]);
-  const items: PanelQuote[] = rows.map((r) => ({
+  return { where: { AND: and } };
+}
+
+export const panelQuoteSelect = (sceneId: string) =>
+  ({
+    id: true,
+    text: true,
+    note: true,
+    pageNumber: true,
+    kinds: true,
+    book: { select: { title: true, authors: { orderBy: { position: "asc" }, select: { author: { select: { name: true } } } } } },
+    tags: { select: { tag: { select: { name: true } } } },
+    creativeLinks: { where: { sceneId }, select: { id: true }, take: 1 },
+  }) satisfies Prisma.QuoteSelect;
+
+export function toPanelQuote(r: Prisma.QuoteGetPayload<{ select: ReturnType<typeof panelQuoteSelect> }>): PanelQuote {
+  return {
     id: r.id,
     text: r.text,
     note: r.note,
@@ -62,8 +66,17 @@ export async function panelQuotes(db: Db, sceneId: string, query: { scope: Panel
     kinds: parseKinds(r.kinds),
     tags: r.tags.map((t) => t.tag.name),
     linked: r.creativeLinks.length > 0,
-  }));
-  return { items, total, hasMore: rows.length < total };
+  };
+}
+
+export async function panelQuotes(db: Db, sceneId: string, query: PanelFilter & { page?: number }) {
+  const { where } = await panelWhere(db, sceneId, query);
+  const take = PAGE * Math.min(20, Math.max(1, Math.floor(query.page ?? 1) || 1));
+  const [rows, total] = await Promise.all([
+    db.quote.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take, select: panelQuoteSelect(sceneId) }),
+    db.quote.count({ where }),
+  ]);
+  return { items: rows.map(toPanelQuote), total, hasMore: rows.length < total };
 }
 
 /** シーンの参考から外す。元に戻せるよう、書いてあった「何のため」を返す */
