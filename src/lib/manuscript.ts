@@ -19,7 +19,7 @@ export interface Manuscript {
   chapters: ManuscriptChapter[];
 }
 export interface ManuscriptOptions {
-  /** シーン名を見出しとして入れる（入れない場合はシーンの間に「◇」を置く） */
+  /** シーン名を見出しとして入れる（入れない場合は、章ごとに漢数字の番号を置く） */
   sceneTitles: boolean;
 }
 
@@ -85,6 +85,21 @@ export function writtenChapters(ms: Manuscript): ManuscriptChapter[] {
   return ms.chapters.map((c) => ({ ...c, scenes: c.scenes.filter((s) => s.content.trim()) })).filter((c) => c.scenes.length);
 }
 
+/** 漢数字（1 → 一、12 → 十二、105 → 百五） */
+export function toKanjiNumber(n: number): string {
+  const digits = "〇一二三四五六七八九";
+  if (n === 0) return digits[0];
+  return [..."千百十", ""]
+    .map((unit, i) => {
+      const d = Math.floor(n / 10 ** (3 - i)) % 10;
+      return d === 0 ? "" : d === 1 && unit ? unit : digits[d] + unit;
+    })
+    .join("");
+}
+
+/** シーン名を入れないときに、シーンの頭に置く番号。章の中で一から数え、シーンが1つだけの章には置かない */
+export const sceneNumber = (index: number, count: number): string | null => (count > 1 ? toKanjiNumber(index + 1) : null);
+
 /** 原稿の分量。lines は cols 字で折り返した行数 */
 export function manuscriptStats(ms: Manuscript, cols: number) {
   const scenes = ms.chapters.flatMap((c) => c.scenes);
@@ -107,8 +122,9 @@ export function manuscriptText(ms: Manuscript, opts: ManuscriptOptions): string 
   for (const c of writtenChapters(ms)) {
     parts.push("", "", c.title, "");
     c.scenes.forEach((s, i) => {
+      const no = sceneNumber(i, c.scenes.length);
       if (opts.sceneTitles) parts.push(`◆${s.title}`, "");
-      else if (i > 0) parts.push("◇", "");
+      else if (no) parts.push(no, "");
       parts.push(...bodyLines(s.content), "");
     });
   }

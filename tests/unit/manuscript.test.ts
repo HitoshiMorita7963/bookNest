@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { db, resetDb } from "./helpers";
 import { formatPages, parsePageFormat } from "@/lib/page-format";
-import { countChars, countLines, manuscriptFileName, manuscriptText, parseInline, plainLine, type Manuscript } from "@/lib/manuscript";
+import { countChars, countLines, manuscriptFileName, manuscriptText, parseInline, plainLine, toKanjiNumber, type Manuscript } from "@/lib/manuscript";
 import { getManuscript, manuscriptDocx } from "@/server/services/manuscript";
 
 beforeEach(resetDb);
@@ -52,14 +52,26 @@ describe("manuscript notation", () => {
 });
 
 describe("manuscript export", () => {
-  it("writes plain text with scene titles or scene breaks, skipping empty scenes and chapters", () => {
+  it("writes plain text with scene titles or scene numbers, skipping empty scenes and chapters", () => {
     const withTitles = manuscriptText(ms, { sceneTitles: true });
     expect(withTitles).toContain("第1章　出会い\n\n◆嵐の夜\n\n　|灯台守《とうだいもり》は《《ひとり》》だった。\n\n　少女が来た。\n\n◆朝");
     expect(withTitles).not.toContain("まだ書いていない");
     expect(withTitles).not.toContain("第2章");
     const noTitles = manuscriptText(ms, { sceneTitles: false });
     expect(noTitles).not.toContain("◆");
-    expect(noTitles).toContain("少女が来た。\n\n◇\n\n　海が光る。");
+    expect(noTitles).toContain("第1章　出会い\n\n一\n\n　|灯台守");
+    expect(noTitles).toContain("少女が来た。\n\n二\n\n　海が光る。");
+    expect(noTitles).not.toContain("◇");
+  });
+
+  it("numbers scenes in kanji from one in each chapter, and leaves a lone scene unnumbered", async () => {
+    expect([1, 9, 10, 11, 20, 21, 99, 100, 105, 110, 1234].map(toKanjiNumber)).toEqual(["一", "九", "十", "十一", "二十", "二十一", "九十九", "百", "百五", "百十", "千二百三十四"]);
+    const scene = (content: string) => ({ title: "s", content });
+    const book = { title: "本", logline: null, chapters: [{ title: "甲", scenes: [scene("A"), scene(""), scene("B")] }, { title: "乙", scenes: [scene("C"), scene("D")] }, { title: "丙", scenes: [scene("E")] }] };
+    expect(manuscriptText(book, { sceneTitles: false }).split(/\n+/).filter(Boolean)).toEqual(["本", "甲", "一", "A", "二", "B", "乙", "一", "C", "二", "D", "丙", "E"]);
+    const zip = await JSZip.loadAsync(await manuscriptDocx(book, { sceneTitles: false }));
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect([...xml.matchAll(/"SceneBreak"\/><\/w:pPr><w:r><w:t xml:space="preserve">(.+?)</g)].map((m) => m[1])).toEqual(["一", "二", "一", "二"]);
   });
 
   it("builds a Word file with headings, ruby and emphasis", async () => {

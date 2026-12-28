@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, Download } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { cn } from "@/lib/utils";
-import { manuscriptStats, writtenChapters } from "@/lib/manuscript";
+import { manuscriptStats, sceneNumber, writtenChapters } from "@/lib/manuscript";
 import { PAGE_FORMATS, formatPages } from "@/lib/page-format";
 import { currentPageFormat } from "@/server/page-format";
 import { getManuscript } from "@/server/services/manuscript";
@@ -108,12 +108,15 @@ export default async function ManuscriptPage({ params, searchParams }: { params:
             chapters.map((c, ci) => (
               <section key={ci}>
                 <h2>{c.title}</h2>
-                {c.scenes.map((s, si) => (
-                  <div key={si}>
-                    {sceneTitles ? <h3>{s.title}</h3> : si > 0 ? <p className="ms-break">◇</p> : null}
-                    <ManuscriptBody content={s.content} />
-                  </div>
-                ))}
+                {c.scenes.map((s, si) => {
+                  const no = sceneNumber(si, c.scenes.length);
+                  return (
+                    <div key={si}>
+                      {sceneTitles ? <h3>{s.title}</h3> : no ? <p className="ms-break">{no}</p> : null}
+                      <ManuscriptBody content={s.content} />
+                    </div>
+                  );
+                })}
               </section>
             ))
           )}

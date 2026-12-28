@@ -5,7 +5,7 @@
 import JSZip from "jszip";
 import type { Db } from "@/lib/db";
 import { NotFoundError } from "@/lib/errors";
-import { bodyLines, parseInline, writtenChapters, type Manuscript, type ManuscriptOptions } from "@/lib/manuscript";
+import { bodyLines, parseInline, sceneNumber, writtenChapters, type Manuscript, type ManuscriptOptions } from "@/lib/manuscript";
 
 export async function getManuscript(db: Db, projectId: string): Promise<Manuscript> {
   const p = await db.novelProject.findUnique({
@@ -55,8 +55,9 @@ function documentXml(ms: Manuscript, opts: ManuscriptOptions) {
   for (const c of writtenChapters(ms)) {
     body.push(styled("Heading1", c.title));
     c.scenes.forEach((s, i) => {
+      const no = sceneNumber(i, c.scenes.length);
       if (opts.sceneTitles) body.push(styled("Heading2", s.title));
-      else if (i > 0) body.push(styled("SceneBreak", "◇"));
+      else if (no) body.push(styled("SceneBreak", no));
       body.push(...bodyLines(s.content).map(bodyParagraph));
     });
   }
@@ -73,7 +74,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:color w:val="555555"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:pageBreakBefore/><w:keepNext/><w:spacing w:before="480" w:after="480"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="240"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>
-<w:style w:type="paragraph" w:styleId="SceneBreak"><w:name w:val="Scene Break"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="SceneBreak"><w:name w:val="Scene Break"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/></w:pPr></w:style>
 </w:styles>`;
 
 export async function manuscriptDocx(ms: Manuscript, opts: ManuscriptOptions): Promise<Uint8Array> {
