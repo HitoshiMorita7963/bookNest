@@ -20,13 +20,13 @@ export const MANUSCRIPT_CSS = `
 .ms-vertical h1, .ms-vertical .ms-logline { margin: 0 3em 0 1em; text-align: start; padding-top: 4em; }
 .ms-vertical h2 { margin: 0 2em 0 1.5em; padding-top: 1em; }
 .ms-vertical h3 { margin: 0 1.5em 0 1em; padding-top: 2em; }
-.ms-vertical .ms-break { margin: 0 1em; }
+.ms-vertical .ms-break { margin: 0 1em; padding-top: 3em; text-align: start; }
 @page { size: A5; margin: 16mm 15mm; }
 @media print {
   html, body { background: #fff !important; }
   .ms-paper { font-size: 10pt; box-shadow: none !important; border: 0 !important; padding: 0 !important; border-radius: 0 !important; }
   .ms-paper h2 { break-before: page; }
-  .ms-paper h2, .ms-paper h3 { break-after: avoid; }
+  .ms-paper h2, .ms-paper h3, .ms-paper .ms-break { break-after: avoid; }
   .ms-vertical { width: auto; max-width: none; height: auto; overflow: visible; }
 }
 `;
