@@ -238,14 +238,14 @@ export function PhrasePanel({
             ）。言葉での絞り込みは使えます。
           </p>
         )}
-        <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 text-sm" role="group" aria-label="範囲">
+        <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 md:flex-wrap pointer-fine:flex-wrap text-sm" role="group" aria-label="範囲">
           {SCOPES.map(([k, label]) => (
             <Chip key={k} on={scope === k} onClick={() => narrow({ scope: k })}>
               {label}
             </Chip>
           ))}
         </div>
-        <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 text-sm" role="group" aria-label="分類">
+        <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 md:flex-wrap pointer-fine:flex-wrap text-sm" role="group" aria-label="分類">
           {QUOTE_KINDS.map((k) => (
             <Chip key={k} soft on={kind === k} onClick={() => narrow({ kind: kind === k ? null : k })}>
               {k}
