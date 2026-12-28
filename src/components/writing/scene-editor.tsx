@@ -473,7 +473,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
             <Settings2 />
           </Button>
         </div>
-        <div className="scrollbar-none mx-auto mt-2 flex max-w-3xl items-center gap-1.5 overflow-x-auto px-1">
+        {/* スマホは指で横に送る。マウスでは送れないので、折り返して全部のボタンを見せる */}
+        <div className="scrollbar-none mx-auto mt-2 flex max-w-3xl items-center gap-1.5 overflow-x-auto px-1 md:flex-wrap pointer-fine:flex-wrap">
           <div className="flex shrink-0 rounded-full border bg-card p-0.5 text-sm" role="group" aria-label="表示">
             <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")} className={cn("flex items-center gap-1 rounded-full px-3 py-1", mode === "write" && "bg-primary text-primary-foreground")}>
               <PenLine className="size-3.5" /> 書く
