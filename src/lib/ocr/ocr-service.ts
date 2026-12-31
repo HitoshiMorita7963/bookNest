@@ -100,16 +100,18 @@ export const serverEngine: OcrEngine = {
 const ENGINES: Record<string, OcrEngine> = { tesseract: tesseractEngine, server: serverEngine };
 
 export async function getOcrEngineName(): Promise<string> {
+  let local: string | null = null;
   try {
-    const local = localStorage.getItem("booknest.ocrEngine");
-    if (local && ENGINES[local]) return local;
+    local = localStorage.getItem("booknest.ocrEngine");
   } catch {
     /* storage 無効時は既定 */
   }
+  if (local === "tesseract") return local;
   try {
     const res = await fetch("/api/ocr");
     const json = (await res.json()) as { serverAvailable: boolean; defaultEngine: string };
-    return json.defaultEngine === "server" && json.serverAvailable ? "server" : "tesseract";
+    // 端末に「サーバーOCR」の選択が残っていても、サーバー側が未設定なら端末内で処理する
+    return json.serverAvailable && (local === "server" || json.defaultEngine === "server") ? "server" : "tesseract";
   } catch {
     return "tesseract";
   }
@@ -117,9 +119,15 @@ export async function getOcrEngineName(): Promise<string> {
 
 export async function recognizeText(image: Blob, opts: OcrOptions & { joinLines?: boolean; engine?: string }): Promise<OcrResult> {
   const name = opts.engine ?? (await getOcrEngineName());
-  const engine = ENGINES[name] ?? tesseractEngine;
+  let engine = ENGINES[name] ?? tesseractEngine;
   try {
-    const r = await engine.recognize(image, opts);
+    const r = await engine.recognize(image, opts).catch((e) => {
+      if (engine === tesseractEngine) throw e;
+      // サーバーOCRが失敗したら（キーの期限切れ・通信エラーなど）、端末内で読み直す
+      console.warn("[OCR] server failed, falling back to tesseract", e);
+      engine = tesseractEngine;
+      return engine.recognize(image, opts);
+    });
     return { text: cleanOcrText(r.text, { joinLines: opts.joinLines }), confidence: r.confidence, engine: engine.name };
   } catch (e) {
     console.error("[OCR]", e);
