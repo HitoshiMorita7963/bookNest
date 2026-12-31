@@ -43,11 +43,32 @@ export function cropCanvas(source: HTMLCanvasElement, crop: CropRect | null): HT
   return out;
 }
 
+/** 引き伸ばす明るさの幅の下限。これより狭いと、紙のムラや圧縮のノイズまで文字のように濃くなる */
+const MIN_CONTRAST_RANGE = 80;
+
+/**
+ * コントラストを引き伸ばす明るさの範囲（暗い側 lo 〜 明るい側 hi）。
+ * 余白の多いページでは文字の画素が 1% ほどしかないので、暗い側はごく少ない画素から拾う。
+ */
+export function contrastRange(hist: Uint32Array, total: number): { lo: number; hi: number } {
+  let lo = 0;
+  for (let acc = 0; lo < 255; lo++) {
+    acc += hist[lo];
+    if (acc >= total * 0.002) break;
+  }
+  let hi = 255;
+  for (let acc = 0; hi > 0; hi--) {
+    acc += hist[hi];
+    if (acc >= total * 0.02) break;
+  }
+  return { lo: Math.max(0, Math.min(lo, hi - MIN_CONTRAST_RANGE)), hi };
+}
+
 /**
  * OCR 用の前処理：
  *  - 文字が小さい場合は拡大（短辺 1000px 程度を目標）
  *  - グレースケール化
- *  - コントラストの自動調整（明るさの 2%〜98% を引き伸ばす）
+ *  - コントラストの自動調整（contrastRange の範囲を引き伸ばす）
  */
 export function enhanceForOcr(source: HTMLCanvasElement, opts: { binarize?: boolean } = {}): HTMLCanvasElement {
   const minSide = Math.min(source.width, source.height);
@@ -72,22 +93,7 @@ export function enhanceForOcr(source: HTMLCanvasElement, opts: { binarize?: bool
     hist[gray[j]]++;
   }
   const total = w * h;
-  let lo = 0;
-  let hi = 255;
-  for (let acc = 0, v = 0; v < 256; v++) {
-    acc += hist[v];
-    if (acc >= total * 0.02) {
-      lo = v;
-      break;
-    }
-  }
-  for (let acc = 0, v = 255; v >= 0; v--) {
-    acc += hist[v];
-    if (acc >= total * 0.02) {
-      hi = v;
-      break;
-    }
-  }
+  const { lo, hi } = contrastRange(hist, total);
   const range = Math.max(1, hi - lo);
   let threshold = 128;
   if (opts.binarize) threshold = otsu(hist, total);
