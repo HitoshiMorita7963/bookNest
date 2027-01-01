@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { Db } from "@/lib/db";
 import { progressInputSchema, recordInputSchema, type ProgressInput, type RecordInput } from "@/lib/validators";
 import { AppError, NotFoundError } from "@/lib/errors";
+import { jstDay } from "@/lib/jst";
 
 type Tx = Prisma.TransactionClient | Db;
 
@@ -205,7 +206,7 @@ export async function listReadingBooks(db: Db) {
 
 /** 指定日の読書活動 */
 export async function sessionsOnDate(db: Db, date: Date) {
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const start = new Date(`${jstDay(date)}T00:00:00+09:00`);
   const end = new Date(start.getTime() + 86400000);
   return db.readingSession.findMany({
     where: { date: { gte: start, lt: end } },

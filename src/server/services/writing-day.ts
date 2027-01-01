@@ -34,13 +34,3 @@ export async function writtenChars(db: Db, year: number, now = new Date()): Prom
   const sum = (prefix: string) => rows.filter((r) => r.id.startsWith(prefix)).reduce((n, r) => n + r.added, 0);
   return { year: sum(`${year}-`), month: sum(today.slice(0, 7)), today: sum(today) };
 }
-
-/** 統計用：期間（from 以降。YYYY-MM-DD、null なら全期間）に書いた字数・書いた日数と、月ごと（YYYY-MM）の字数 */
-export async function writingStats(db: Db, from: string | null, months: string[]) {
-  const rows = await db.writingDay.findMany({ where: { added: { gt: 0 } } });
-  const inPeriod = rows.filter((r) => !from || r.id >= from);
-  const byMonth = new Map<string, number>();
-  for (const r of rows) byMonth.set(r.id.slice(0, 7), (byMonth.get(r.id.slice(0, 7)) ?? 0) + r.added);
-  const chars = inPeriod.reduce((n, r) => n + r.added, 0);
-  return { chars, days: inPeriod.length, perDay: inPeriod.length ? Math.round(chars / inPeriod.length) : 0, monthly: months.map((m) => byMonth.get(m) ?? 0) };
-}

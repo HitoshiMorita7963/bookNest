@@ -4,7 +4,8 @@ import { saveSceneContent } from "@/server/services/writing";
 import { createScene, deleteScene, updateScene } from "@/server/services/novels";
 import { jstDay } from "@/lib/jst";
 import { isCopiedInput, writtenDiff } from "@/lib/written";
-import { logWriting, writingStats, writtenChars } from "@/server/services/writing-day";
+import { getStatsView } from "@/server/services/stats-view";
+import { logWriting, writtenChars } from "@/server/services/writing-day";
 import { createGoal, getYearlyGoals } from "@/server/services/goals";
 
 beforeEach(resetDb);
@@ -79,9 +80,13 @@ describe("written characters", () => {
       { id: "2027-01-06", removed: 30 }, // 削っただけの日は「書いた日」に入れない
       { id: "2027-02-01", added: 21 },
     ] });
-    const months = ["2026-12", "2027-01", "2027-02"];
-    expect(await writingStats(db, "2027-01-01", months)).toEqual({ chars: 121, days: 2, perDay: 61, monthly: [50, 100, 21] });
-    expect((await writingStats(db, null, months)).chars).toBe(171);
+    const now = new Date("2027-02-03T12:00:00+09:00");
+    const year = await getStatsView(db, { unit: "year", key: "2027" }, now);
+    expect(year.writing).toEqual({ chars: 121, days: 2, perDay: 61 });
+    expect(year.prev?.writing.chars).toBe(50);
+    expect(year.buckets.slice(0, 3).map((b) => b.chars)).toEqual([100, 21, 0]);
+    const all = await getStatsView(db, { unit: "all", key: "" }, now);
+    expect(all.buckets.map((b) => [b.key, b.chars])).toEqual([["2026", 50], ["2027", 121]]);
   });
 
   it("never makes saving fail", async () => {

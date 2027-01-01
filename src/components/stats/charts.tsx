@@ -41,8 +41,8 @@ export function ColumnChart({
   label: string;
   height?: number;
 }) {
-  // 目盛りが4けた以上になるときは、左が切れないように幅を空ける
-  const wide = data.some((d) => Number(d[yKey]) >= 1000);
+  // 目盛りが3けた以上になるときは、左が切れないように幅を空ける
+  const wide = data.some((d) => Number(d[yKey]) >= 100);
   return (
     <figure aria-label={label}>
       <div style={{ height }} className="w-full">

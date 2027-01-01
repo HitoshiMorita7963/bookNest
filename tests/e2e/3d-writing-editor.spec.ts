@@ -141,7 +141,7 @@ test("書いた字数：打った字は数え、貼り付け・元に戻す・�
   const written = async () => {
     await page.goto("/stats?period=month");
     const tile = page.locator("div", { has: page.getByText("書いた字数", { exact: true }) }).last();
-    return Number((await tile.innerText()).replace(/[^\d]/g, ""));
+    return Number(/書いた字数\s*([\d,]+)/.exec(await tile.innerText())![1].replace(/,/g, ""));
   };
   await page.goto("/creative/projects/new");
   await page.getByLabel("作品タイトル *").fill("字数の確認");

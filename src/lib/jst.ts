@@ -14,3 +14,11 @@ export function endOfToday(now = new Date()): Date {
   const [y, m, d] = jstDay(now).split("-").map(Number);
   return new Date(y, m - 1, d, 23, 59, 59, 999);
 }
+
+/**
+ * サーバーの時計で作った日時（月の初めや endOfToday など）を、同じ数字の日本時間の日時に読み替える。
+ * DB の記録は実際の時刻なので、期間で絞るときはこの値で比べないと、朝9時までの記録が前の日・前の月に入る
+ */
+export function asJst(d: Date): Date {
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()) - 9 * 60 * 60 * 1000);
+}

@@ -81,6 +81,14 @@ test("読書の一連の流れ（スマートフォン）", async ({ page }) => 
   const tile = page.locator("div", { has: page.getByText("読了冊数", { exact: true }) }).last();
   await expect(tile).toContainText("1");
   await expect(page.getByText("300").first()).toBeVisible();
+
+  // 月 → その年 → 表から月へ戻る
+  await expect(page.getByRole("link", { name: /E2Eテストの本/ })).toBeVisible();
+  await page.getByRole("link", { name: /年の月別を見る/ }).click();
+  await expect(page).toHaveURL(/year=\d{4}$/);
+  await page.getByRole("cell").getByRole("link").first().click();
+  await expect(page).toHaveURL(/month=\d{4}-\d{2}$/);
+  await expect(page.getByRole("link", { name: /E2Eテストの本/ })).toBeVisible();
 });
 
 test("ISBN 入力の検証とエラー表示", async ({ page }) => {
