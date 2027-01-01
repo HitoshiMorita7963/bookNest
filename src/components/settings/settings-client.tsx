@@ -24,6 +24,7 @@ import {
 } from "@/server/actions/settings";
 import type { AppSettings } from "@/server/services/settings";
 import { cn } from "@/lib/utils";
+import { forgetServerFailure } from "@/lib/ocr/ocr-service";
 
 const TABLE_LABEL: Record<string, string> = {
   book: "本",
@@ -403,11 +404,12 @@ export function AiCard({ settings, configured, model, providerLabel }: { setting
 }
 
 export function OcrCard({ serverAvailable }: { serverAvailable: boolean }) {
-  const [engine, setEngine] = useState("tesseract");
+  // 選んでいない端末では、サーバーOCRが使えればそちらで読む（getOcrEngineName と同じ）
+  const [engine, setEngine] = useState(serverAvailable ? "server" : "tesseract");
   useEffect(() => {
     try {
       const v = localStorage.getItem("booknest.ocrEngine");
-      if (v) queueMicrotask(() => setEngine(v));
+      if (v === "tesseract") queueMicrotask(() => setEngine(v));
     } catch {
       /* noop */
     }
@@ -426,6 +428,7 @@ export function OcrCard({ serverAvailable }: { serverAvailable: boolean }) {
               setEngine(e.target.value);
               try {
                 localStorage.setItem("booknest.ocrEngine", e.target.value);
+                forgetServerFailure();
               } catch {
                 /* noop */
               }
