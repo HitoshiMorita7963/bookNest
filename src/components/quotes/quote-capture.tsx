@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/form-controls";
 import { cn } from "@/lib/utils";
 import { loadImage, uploadImage } from "@/lib/client/image";
 import { canvasToBlob, cropCanvas, detectDirection, downscaleCanvas, enhanceForOcr, rotateImage } from "@/lib/ocr/preprocess";
-import { recognizeText, type OcrDirection } from "@/lib/ocr/ocr-service";
+import { getOcrEngineName, prepareOcr, recognizeText, type OcrDirection } from "@/lib/ocr/ocr-service";
 import { QuoteForm, type QuoteFormValues } from "./quote-form";
 
 type Step = "source" | "crop" | "edit";
@@ -34,6 +34,9 @@ export function QuoteCapture({ initialBook }: { initialBook: QuoteFormValues["bo
   const [ocr, setOcr] = useState<{ status: string; progress: number } | null>(null);
   const [text, setText] = useState("");
   const [confidence, setConfidence] = useState<number | null>(null);
+  /** 次に使うエンジン（画像を外部へ送るかどうかの案内に使う） */
+  const [engine, setEngine] = useState<string | null>(null);
+  const [usedEngine, setUsedEngine] = useState<string | null>(null);
   const [loadingImage, setLoadingImage] = useState(false);
   const [hasImage, setHasImage] = useState(false);
   const [ocrRun, setOcrRun] = useState(0);
@@ -49,6 +52,23 @@ export function QuoteCapture({ initialBook }: { initialBook: QuoteFormValues["bo
   useEffect(() => {
     if (step === "crop") renderPreview(rotation);
   }, [rotation, step, renderPreview]);
+
+  useEffect(() => {
+    getOcrEngineName().then(setEngine);
+  }, []);
+
+  // 範囲を選んでいる間に読み取りの準備をしておく
+  useEffect(() => {
+    if (step !== "crop" || !preview) return;
+    let cancelled = false;
+    (async () => {
+      const dir = direction === "auto" ? detectDirection(rotateImage(await loadImage(preview), 0)) : direction;
+      if (!cancelled) await prepareOcr({ direction: dir, withEnglish });
+    })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [step, preview, direction, withEnglish]);
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -93,7 +113,8 @@ export function QuoteCapture({ initialBook }: { initialBook: QuoteFormValues["bo
       let result = await recognizeText(blob, { direction: dir, withEnglish, joinLines, onProgress: setOcr });
       let usedDir = dir;
       // 自動判定で信頼度が低い場合は、もう一方の向きでも読み取り、良い方を採用する
-      if (auto && (result.confidence ?? 100) < 70) {
+      // （サーバーOCRは向きを自分で判定するので、読み直しても結果は変わらない）
+      if (auto && result.engine === "tesseract" && (result.confidence ?? 100) < 70) {
         const other: OcrDirection = dir === "vertical" ? "horizontal" : "vertical";
         const alt = await recognizeText(blob, { direction: other, withEnglish, joinLines, onProgress: setOcr });
         if ((alt.confidence ?? 0) > (result.confidence ?? 0)) {
@@ -103,6 +124,7 @@ export function QuoteCapture({ initialBook }: { initialBook: QuoteFormValues["bo
       }
       setText(result.text);
       setConfidence(result.confidence);
+      setUsedEngine(result.engine);
       setOcrRun((n) => n + 1);
       if (!result.text.trim()) toast.warning("文字が見つかりませんでした。範囲や向きを調整してください。");
       setDirection(usedDir);
@@ -154,7 +176,12 @@ export function QuoteCapture({ initialBook }: { initialBook: QuoteFormValues["bo
           </Button>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          文字認識は端末内で行われ、画像が外部に送信されることはありません（初回のみ日本語の認識データをダウンロードします）。カメラが使えない場合は写真ライブラリから選択してください。
+          {engine === "server"
+            ? "文字認識のため、選んだ範囲の画像を Google Cloud Vision に送信します（「設定」で端末内の処理に変えられます）。"
+            : engine === "tesseract"
+              ? "文字認識は端末内で行われ、画像が外部に送信されることはありません（初回のみ日本語の認識データをダウンロードします）。"
+              : ""}
+          カメラが使えない場合は写真ライブラリから選択してください。
         </p>
       </div>
     );
@@ -260,7 +287,7 @@ export function QuoteCapture({ initialBook }: { initialBook: QuoteFormValues["bo
             <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/60 p-2.5 text-sm">
               <span className="flex-1 text-muted-foreground">
                 OCR結果を確認・修正してください
-                {confidence != null ? `（信頼度 ${Math.round(confidence)}%）` : ""}
+                {usedEngine ? `（${usedEngine === "server" ? "Google" : "端末内"}で読み取り${confidence != null ? `・信頼度 ${Math.round(confidence)}%` : ""}）` : ""}
               </span>
               <Button
                 type="button"

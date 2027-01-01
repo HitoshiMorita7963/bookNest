@@ -64,17 +64,24 @@ export function contrastRange(hist: Uint32Array, total: number): { lo: number; h
   return { lo: Math.max(0, Math.min(lo, hi - MIN_CONTRAST_RANGE)), hi };
 }
 
+/** 読み取りに使う画像の長辺の上限。カメラ写真をそのまま読むと、遅いうえに紙のざらつきを拾って誤字も増える */
+const OCR_MAX_SIDE = 2400;
+
+/** OCR 用に画像を拡大・縮小する倍率 */
+export function ocrScale(width: number, height: number): number {
+  const minSide = Math.min(width, height);
+  const scale = minSide < 900 ? Math.min(3, 900 / minSide) : 1;
+  return Math.min(scale, OCR_MAX_SIDE / Math.max(width, height));
+}
+
 /**
  * OCR 用の前処理：
- *  - 文字が小さい場合は拡大（短辺 1000px 程度を目標）
+ *  - 小さい範囲は拡大し、大きい写真は縮小（ocrScale）
  *  - グレースケール化
  *  - コントラストの自動調整（contrastRange の範囲を引き伸ばす）
  */
 export function enhanceForOcr(source: HTMLCanvasElement, opts: { binarize?: boolean } = {}): HTMLCanvasElement {
-  const minSide = Math.min(source.width, source.height);
-  const maxSide = Math.max(source.width, source.height);
-  let scale = minSide < 900 ? Math.min(3, 900 / minSide) : 1;
-  if (maxSide * scale > 4000) scale = 4000 / maxSide;
+  const scale = ocrScale(source.width, source.height);
   const w = Math.round(source.width * scale);
   const h = Math.round(source.height * scale);
   const canvas = document.createElement("canvas");
