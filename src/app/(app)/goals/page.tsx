@@ -70,7 +70,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                 {g.written ? (
                   <p className="mt-2 border-t pt-2 text-xs text-muted-foreground tabular-nums">
                     {g.year === thisYear ? `今日 ${formatNumber(g.written.today)}字・今月 ${formatNumber(g.written.month)}字。` : ""}
-                    本文の増えた分から、同じ日に削った分を引いて数えます（空白・ルビは除く）
+                    本文に新しく書いた字を数えます。削った分は引きません（空白・ルビは除く）
                   </p>
                 ) : null}
                 {g.estimatedBooks ? (

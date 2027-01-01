@@ -59,6 +59,8 @@ type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 
 /** 入力が止まってから保存するまでの時間 */
 const AUTOSAVE_MS = 1200;
+/** 漢字変換の途中は自動保存を待つ。ただし、これより長くは待たない */
+const COMPOSING_WAIT_MS = 15_000;
 const draftKey = (id: string) => `booknest:scene-draft:${id}`;
 const VERTICAL_KEY = "booknest:write-vertical";
 function readPref(key: string) {
@@ -226,6 +228,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const baseRef = useRef<string | null>(scene.updatedAt);
   const saving = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const composing = useRef(false);
 
   const deferred = useDeferredValue(content);
   const chars = useMemo(() => countChars(deferred), [deferred]);
@@ -275,12 +278,13 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
     [scene.id],
   );
 
-  /** 入力が止まったら保存する */
-  function schedule() {
+  /** 入力が止まったら保存する。変換前のひらがなを保存すると「書いた字数」に入ってしまうので、変換が終わるのを待つ */
+  function schedule(waited = 0) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      void doSave();
+      if (composing.current && waited < COMPOSING_WAIT_MS) schedule(waited + AUTOSAVE_MS);
+      else void doSave();
     }, AUTOSAVE_MS);
   }
   /** 待たずにすぐ保存する（画面を離れるときなど） */
@@ -674,6 +678,12 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
             ref={area}
             value={content}
             onChange={(e) => onChange(e.target.value)}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={() => {
+              composing.current = false;
+            }}
             onBlur={() => void flush()}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === "s") {

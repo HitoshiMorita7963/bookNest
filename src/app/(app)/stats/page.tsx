@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { format, subDays } from "date-fns";
-import { CalendarDays, Target, TrendingUp, Sparkles, ChevronRight } from "lucide-react";
+import { CalendarDays, PenLine, Target, TrendingUp, Sparkles, ChevronRight } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { PageHeader } from "@/components/layout/page-header";
 import { PeriodTabs, StatTile } from "@/components/stats/period-tabs";
@@ -8,7 +8,8 @@ import { BarList, ColumnChart } from "@/components/stats/charts";
 import { ReadingHeatmap } from "@/components/stats/heatmap";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/books/bits";
-import { PERIOD_LABEL, getStatsPageData, type Period } from "@/server/services/stats";
+import { PERIOD_LABEL, getStatsPageData, periodRange, type Period } from "@/server/services/stats";
+import { writingStats } from "@/server/services/writing-day";
 import { endOfToday } from "@/lib/jst";
 import { formatNumber } from "@/lib/utils";
 
@@ -19,7 +20,10 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const period: Period = sp.period && sp.period in PERIOD_LABEL ? (sp.period as Period) : "year";
   const now = endOfToday();
   const { summary, monthly, genres, ratings, activity, streak, yearSummary } = await getStatsPageData(prisma, period, now);
-  const hasAny = summary.books > 0 || summary.pagesRead > 0;
+  const { from } = periodRange(period, now);
+  const writing = await writingStats(prisma, from && format(from, "yyyy-MM-dd"), monthly.map((m) => m.key));
+  const months = monthly.map((m, i) => ({ ...m, chars: writing.monthly[i] }));
+  const hasAny = summary.books > 0 || summary.pagesRead > 0 || writing.chars > 0;
 
   return (
     <div>
@@ -86,6 +90,28 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <Card>
           <CardHeader>
             <CardTitle>
+              <PenLine className="size-5 text-primary" /> 執筆
+            </CardTitle>
+            <Link href="/goals" className="text-sm text-primary hover:underline">
+              目標
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <StatTile label="書いた字数" value={formatNumber(writing.chars)} unit="字" />
+              <StatTile label="書いた日数" value={formatNumber(writing.days)} unit="日" sub={writing.days ? `1日平均 ${formatNumber(writing.perDay)}字` : undefined} />
+            </div>
+            <div>
+              <p className="mb-2 text-sm text-muted-foreground">月別の執筆字数</p>
+              <ColumnChart data={months} xKey="label" yKey="chars" unit="字" label="月別執筆字数のグラフ" />
+            </div>
+            <p className="text-xs text-muted-foreground">2027年1月2日から記録しています。削った分は引きません（空白・ルビは除く）</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>
               <CalendarDays className="size-5 text-primary" /> 読書カレンダー（過去1年）
             </CardTitle>
             <Link href="/calendar" className="text-sm text-primary hover:underline">
@@ -106,14 +132,16 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                   <th className="py-1.5 font-normal">月</th>
                   <th className="py-1.5 text-right font-normal">読了冊数</th>
                   <th className="py-1.5 text-right font-normal">ページ数</th>
+                  <th className="py-1.5 text-right font-normal">執筆字数</th>
                 </tr>
               </thead>
               <tbody>
-                {monthly.map((m) => (
+                {months.map((m) => (
                   <tr key={m.key} className="border-t">
                     <td className="py-1.5">{m.key}</td>
                     <td className="py-1.5 text-right">{m.books}</td>
                     <td className="py-1.5 text-right">{formatNumber(m.pages)}</td>
+                    <td className="py-1.5 text-right">{formatNumber(m.chars)}</td>
                   </tr>
                 ))}
               </tbody>
