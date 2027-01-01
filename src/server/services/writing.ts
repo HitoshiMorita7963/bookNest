@@ -7,6 +7,7 @@ import { countChars, countLines } from "@/lib/manuscript";
 import { PAGE_FORMATS, PAGE_FORMAT_KEYS, type PageFormat } from "@/lib/page-format";
 import { sceneContentSchema } from "@/lib/validators";
 import { SCENE_STATUSES } from "@/lib/constants";
+import { logWriting } from "./writing-day";
 
 const ORDER = [{ position: "asc" as const }, { createdAt: "asc" as const }];
 
@@ -95,6 +96,7 @@ export async function saveSceneContent(db: Db, id: string, input: { content: str
     if (shouldSnapshot(old, content ?? "", last?.createdAt ?? null, new Date(), !!input.force)) await addSnapshot(db, id, old, "auto", input.force ? "上書きする前" : null);
   }
   const saved = await db.scene.update({ where: { id }, data: { content: content ?? null }, select: { updatedAt: true } });
+  await logWriting(db, old, content);
   return { ok: true, updatedAt: saved.updatedAt.toISOString() };
 }
 

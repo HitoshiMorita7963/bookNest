@@ -49,10 +49,10 @@ export interface PageEntry {
 /**
  * 進捗を記録せずに読了にした本のページ数を、読了日に計上する。
  * 読書記録の期間中に進捗として記録したページは差し引くので、二重には数えない。
- * （ページ数が未登録の本は数えられない）
+ * ページ数が未登録の本は数えない。assumePages を渡すと、そのページ数の本として数える
  */
-export async function completionPages(db: Db, records: Pick<CompletedRecord, "startedAt" | "finishedAt" | "book">[]): Promise<PageEntry[]> {
-  const targets = records.filter((r) => r.finishedAt && r.book.pageCount);
+export async function completionPages(db: Db, records: Pick<CompletedRecord, "startedAt" | "finishedAt" | "book">[], assumePages = 0): Promise<PageEntry[]> {
+  const targets = records.filter((r) => r.finishedAt && (r.book.pageCount || assumePages));
   if (!targets.length) return [];
   const ids = [...new Set(targets.map((r) => r.book.id))];
   const sessions = await db.readingSession.findMany({ where: { bookId: { in: ids } }, select: { bookId: true, date: true, pagesRead: true } });
@@ -61,15 +61,15 @@ export async function completionPages(db: Db, records: Pick<CompletedRecord, "st
       const end = endOfDay(r.finishedAt!);
       const start = r.startedAt ? startOfDay(r.startedAt) : null;
       const logged = sessions.filter((s) => s.bookId === r.book.id && s.date <= end && (!start || s.date >= start)).reduce((sum, s) => sum + s.pagesRead, 0);
-      return { date: r.finishedAt!, pagesRead: Math.max(0, r.book.pageCount! - logged) };
+      return { date: r.finishedAt!, pagesRead: Math.max(0, (r.book.pageCount || assumePages) - logged) };
     })
     .filter((e) => e.pagesRead > 0);
 }
 
 /** 期間内に読んだページ数（進捗の記録 ＋ 進捗なしで読了にした本） */
-export async function pagesInRange(db: Db, from: Date | null, to: Date): Promise<number> {
+export async function pagesInRange(db: Db, from: Date | null, to: Date, assumePages = 0): Promise<number> {
   const [records, sessions] = await Promise.all([completedRecords(db, from, to), sessionsIn(db, from, to)]);
-  const extra = await completionPages(db, records);
+  const extra = await completionPages(db, records, assumePages);
   return [...sessions, ...extra].reduce((s, x) => s + x.pagesRead, 0);
 }
 

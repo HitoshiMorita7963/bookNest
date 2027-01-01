@@ -24,6 +24,7 @@ import {
 } from "@/lib/validators";
 import { attachCk, describeSource, describeTarget, linkSourceInclude, linkTargetInclude } from "./creative";
 import { quoted } from "@/lib/quote-marks";
+import { logWriting } from "./writing-day";
 
 /* ---------------- 作品 ---------------- */
 
@@ -229,10 +230,17 @@ export async function createScene(db: Db, chapterId: string, input: SceneInput) 
   const ch = await db.chapter.findUnique({ where: { id: chapterId }, select: { id: true } });
   if (!ch) throw new NotFoundError("章");
   const rows = await db.scene.findMany({ where: { chapterId }, select: { position: true } });
-  return db.scene.create({ data: { ...data, chapterId, position: await nextPosition(rows) } });
+  const scene = await db.scene.create({ data: { ...data, chapterId, position: await nextPosition(rows) } });
+  await logWriting(db, null, scene.content);
+  return scene;
 }
 export async function updateScene(db: Db, id: string, input: SceneInput) {
-  return db.scene.update({ where: { id }, data: sceneInputSchema.parse(input) });
+  const data = sceneInputSchema.parse(input);
+  // 本文も送られてきたときだけ、書いた字数を数える
+  const before = data.content === undefined ? null : await db.scene.findUnique({ where: { id }, select: { content: true } });
+  const scene = await db.scene.update({ where: { id }, data });
+  if (data.content !== undefined) await logWriting(db, before?.content, scene.content);
+  return scene;
 }
 export async function deleteScene(db: Db, id: string) {
   await db.scene.delete({ where: { id } });

@@ -13,6 +13,7 @@ import { LIBRARIAN_TOOLS, newSources, runLibrarianTool } from "./tools";
 import { CREATIVE_TOOLS, remember, runCreativeTool, type CreativeRef, type CreativeRefs } from "./creative-tools";
 import { aiAvailable, extractKeywords } from "./librarian";
 import { quoted } from "@/lib/quote-marks";
+import { logWriting } from "@/server/services/writing-day";
 
 export interface EditorContext {
   chapterId?: string | null;
@@ -353,9 +354,12 @@ export async function applyProposal(db: Db, projectId: string, proposal: Proposa
     case "chapter":
       await db.chapter.update({ where: { id }, data });
       break;
-    case "scene":
-      await db.scene.update({ where: { id }, data });
+    case "scene": {
+      const before = await db.scene.findUnique({ where: { id }, select: { content: true } });
+      const after = await db.scene.update({ where: { id }, data, select: { content: true } });
+      await logWriting(db, before?.content, after.content);
       break;
+    }
   }
   return { kind: target, id };
 }

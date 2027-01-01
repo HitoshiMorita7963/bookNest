@@ -122,7 +122,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 
         <nav className="grid gap-2 sm:grid-cols-3">
           {[
-            { href: "/goals", label: "読書目標", icon: Target },
+            { href: "/goals", label: "目標", icon: Target },
             { href: "/insights", label: "読書傾向分析", icon: TrendingUp },
             { href: "/life", label: "私の読書人生", icon: Sparkles },
           ].map((l) => (
