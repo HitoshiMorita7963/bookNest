@@ -3,7 +3,7 @@ import { db, resetDb } from "./helpers";
 import { saveSceneContent } from "@/server/services/writing";
 import { createScene, deleteScene, updateScene } from "@/server/services/novels";
 import { jstDay } from "@/lib/jst";
-import { logWriting, writtenChars } from "@/server/services/writing-day";
+import { logWriting, writingStats, writtenChars, writtenDiff } from "@/server/services/writing-day";
 import { createGoal, getYearlyGoals } from "@/server/services/goals";
 
 beforeEach(resetDb);
@@ -39,15 +39,36 @@ describe("written characters", () => {
     expect((await db.writingDay.findFirstOrThrow()).added).toBe(1);
   });
 
-  it("subtracts cuts only within the same day, and only sums the given year", async () => {
+  it("does not subtract cuts, and only sums the given year", async () => {
     const at = (s: string) => new Date(`${s}T12:00:00+09:00`);
     await logWriting(db, "", "あ".repeat(50), at("2026-12-31"));
     await logWriting(db, "", "あ".repeat(100), at("2027-01-05"));
     await logWriting(db, "あ".repeat(30), "", at("2027-01-05"));
     await logWriting(db, "あ".repeat(500), "", at("2027-01-06")); // 削っただけの日
     await logWriting(db, "", "あ".repeat(10), at("2027-02-01"));
-    expect(await writtenChars(db, 2027, at("2027-02-01"))).toEqual({ year: 80, month: 10, today: 10 });
+    expect(await writtenChars(db, 2027, at("2027-02-01"))).toEqual({ year: 110, month: 10, today: 10 });
     expect((await writtenChars(db, 2026, at("2027-02-01"))).year).toBe(50);
+  });
+
+  it("counts what was rewritten, not just how much longer the text got", () => {
+    expect(writtenDiff("朝の港に船が着いた。", "朝の港に舟が着いた。")).toEqual({ added: 1, removed: 1 });
+    expect(writtenDiff("一段落目。\n消す段落。\n三段落目。", "一段落目。\n三段落目。")).toEqual({ added: 0, removed: 5 });
+    // ルビ・字下げ・空行だけの変更は数えない
+    expect(writtenDiff("灯台の夜。\n朝。", "　|灯台《とうだい》の夜。\n\n　朝。")).toEqual({ added: 0, removed: 0 });
+    // 比べきれないほど大きく変わったときは、字数の差だけ
+    expect(writtenDiff("あ".repeat(3000), "い".repeat(3100))).toEqual({ added: 100, removed: 0 });
+  });
+
+  it("sums a period and each month for the statistics page", async () => {
+    await db.writingDay.createMany({ data: [
+      { id: "2026-12-31", added: 50 },
+      { id: "2027-01-05", added: 100, removed: 400 },
+      { id: "2027-01-06", removed: 30 }, // 削っただけの日は「書いた日」に入れない
+      { id: "2027-02-01", added: 21 },
+    ] });
+    const months = ["2026-12", "2027-01", "2027-02"];
+    expect(await writingStats(db, "2027-01-01", months)).toEqual({ chars: 121, days: 2, perDay: 61, monthly: [50, 100, 21] });
+    expect((await writingStats(db, null, months)).chars).toBe(171);
   });
 
   it("never makes saving fail", async () => {

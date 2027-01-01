@@ -41,14 +41,16 @@ export function ColumnChart({
   label: string;
   height?: number;
 }) {
+  // 目盛りが4けた以上になるときは、左が切れないように幅を空ける
+  const wide = data.some((d) => Number(d[yKey]) >= 1000);
   return (
     <figure aria-label={label}>
       <div style={{ height }} className="w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 4, left: -18, bottom: 0 }} barCategoryGap="22%">
+          <BarChart data={data} margin={{ top: 8, right: 4, left: wide ? 0 : -18, bottom: 0 }} barCategoryGap="22%">
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="0" />
             <XAxis dataKey={xKey} tick={AXIS} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={8} />
-            <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} width={44} />
+            <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} width={44} tickFormatter={(v: number) => (v >= 10_000 ? `${v / 10_000}万` : String(v))} />
             <Tooltip cursor={{ fill: "var(--muted)", opacity: 0.6 }} content={(p) => <ChartTooltip active={p.active} payload={p.payload} label={p.label} unit={unit} />} />
             <Bar dataKey={yKey} fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={36} />
           </BarChart>
