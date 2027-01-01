@@ -3,6 +3,7 @@ import { db, resetDb } from "./helpers";
 import { createBook } from "@/server/services/books";
 import { finishReading, startReading, updateProgress } from "@/server/services/reading";
 import { getDailyActivity, getGenreDistribution, getMonthlySeries, getRatingDistribution, getSummary, getYearlySeries } from "@/server/services/stats";
+import { getStatsView, parseStatsView } from "@/server/services/stats-view";
 import { createGoal, listGoalsWithProgress } from "@/server/services/goals";
 import { addBookToPath, createPath, getPath, listPaths, moveBookInPath, removeBookFromPath } from "@/server/services/paths";
 import { recommendNext } from "@/server/services/recommend";
@@ -121,17 +122,18 @@ describe("Reading paths & recommendations", () => {
 });
 
 describe("Stats page data (single-pass)", () => {
-  it("matches the individual stat functions for every period", async () => {
+  it("matches the individual stat functions", async () => {
     const { loadSampleData } = await import("@/server/services/sample");
-    const { getStatsPageData, getStreak } = await import("@/server/services/stats");
+    const { getStreak } = await import("@/server/services/stats");
     await loadSampleData(db);
     const now = new Date();
     for (const period of ["month", "year", "last12", "all"] as const) {
-      const d = await getStatsPageData(db, period, now);
+      const d = await getStatsView(db, parseStatsView({ period }), now);
       const s = await getSummary(db, period, now);
       expect({ ...d.summary, records: d.summary.records.length }).toEqual({ ...s, records: s.records.length });
-      expect({ period, m: d.monthly.map((x) => x.key) }).toEqual({ period, m: (await getMonthlySeries(db, period, now)).map((x) => x.key) });
-      expect(d.monthly).toEqual(await getMonthlySeries(db, period, now));
+      if (period === "last12") expect(d.buckets).toMatchObject(await getMonthlySeries(db, period, now));
+      if (period === "all") expect(d.buckets.filter((b) => b.books).map((b) => [Number(b.key), b.books])).toEqual((await getYearlySeries(db)).filter((y) => y.books).map((y) => [y.year, y.books]));
+      expect(d.buckets.reduce((n, b) => n + b.pages, 0)).toBe(s.pagesRead);
       expect(d.genres).toEqual(await getGenreDistribution(db, period, now));
       expect(d.ratings).toEqual(await getRatingDistribution(db, period, now));
       expect(d.yearSummary.books).toBe((await getSummary(db, "year", now)).books);

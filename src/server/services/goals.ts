@@ -3,6 +3,7 @@ import { goalInputSchema } from "@/lib/validators";
 import { AppError, DuplicateError } from "@/lib/errors";
 import { GOAL_TARGET_MAX, PAGES_PER_BOOK, YEARLY_GOAL_TYPES, type GoalType } from "@/lib/constants";
 import { pagesInRange } from "./stats";
+import { asJst } from "@/lib/jst";
 import { writtenChars, type WrittenChars } from "./writing-day";
 
 export async function createGoal(db: Db, input: unknown) {
@@ -38,8 +39,8 @@ export async function goalProgress(db: Db, goal: { type: string; year: number; m
     const written = await writtenChars(db, goal.year);
     return { current: written.year, written };
   }
-  const from = new Date(goal.year, type === "MONTHLY_BOOKS" ? (goal.month ?? 1) - 1 : 0, 1);
-  const to = type === "MONTHLY_BOOKS" ? new Date(goal.year, goal.month ?? 1, 1) : new Date(goal.year + 1, 0, 1);
+  const from = asJst(new Date(goal.year, type === "MONTHLY_BOOKS" ? (goal.month ?? 1) - 1 : 0, 1));
+  const to = asJst(type === "MONTHLY_BOOKS" ? new Date(goal.year, goal.month ?? 1, 1) : new Date(goal.year + 1, 0, 1));
   const completed = { status: "COMPLETED", finishedAt: { gte: from, lt: to } };
   if (type === "YEARLY_PAGES") {
     const [current, estimatedBooks] = await Promise.all([
