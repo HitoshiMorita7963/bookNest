@@ -1,49 +1,18 @@
 /**
  * 書いた字数（日ごと）。シーンの本文が保存されるたびに、前の本文と比べて新しく書いた字を数えて足していく。
+ * 貼り付けなど、自分で書いたのではない字は、執筆画面が数えて copied として送ってくるので除く。
  * 削った字は引かない（推敲で書き直した分も「書いた字数」にするため）。削った字数も removed に残しておく。
  */
 import type { Db } from "@/lib/db";
 import { jstDay } from "@/lib/jst";
-import { plainLine } from "@/lib/manuscript";
-import { diffText } from "@/lib/text-diff";
+import { writtenDiff } from "@/lib/written";
 
-/** 数える字だけにする：ルビなどの記法と空白を除き、段落の区切りは残す */
-function countable(content: string): string {
-  return content
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((l) => plainLine(l).replace(/\s/g, ""))
-    .filter(Boolean)
-    .join("\n");
-}
-const len = (s: string) => [...s.replace(/\n/g, "")].length;
-/** diffText が字ごとの比較をあきらめる大きさ（消した字数 × 足した字数） */
-const TOO_BIG = 4_000_000;
-
-/** before → after で、新しく書いた字数と削った字数。空白とルビは数えない */
-export function writtenDiff(before: string, after: string): { added: number; removed: number } {
-  const parts = diffText(countable(before), countable(after));
-  let added = 0;
-  let removed = 0;
-  for (let i = 0; i < parts.length; i++) {
-    const p = parts[i];
-    const next = parts[i + 1];
-    if (p.op === "del" && next?.op === "add" && p.text.length * next.text.length > TOO_BIG) {
-      // 一度に大きく変わり、どこを書いたのか比べきれないときは、字数の差だけを数える（多く数えすぎないように）
-      const diff = len(next.text) - len(p.text);
-      added += Math.max(0, diff);
-      removed += Math.max(0, -diff);
-      i++;
-    } else if (p.op === "add") added += len(p.text);
-    else if (p.op === "del") removed += len(p.text);
-  }
-  return { added, removed };
-}
-
-/** 本文の変更を、その日の字数に足す。記録できなくても、本文の保存は失敗させない */
-export async function logWriting(db: Db, before: string | null | undefined, after: string | null | undefined, now = new Date()) {
+/** 本文の変更を、その日の字数に足す。copied は、増えた字のうち貼り付けなどの分。記録できなくても、本文の保存は失敗させない */
+export async function logWriting(db: Db, before: string | null | undefined, after: string | null | undefined, now = new Date(), copied = 0) {
   try {
-    const { added, removed } = writtenDiff(before ?? "", after ?? "");
+    const diff = writtenDiff(before ?? "", after ?? "");
+    const added = Math.max(0, diff.added - copied);
+    const removed = diff.removed;
     if (!added && !removed) return;
     const id = jstDay(now);
     await db.writingDay.upsert({ where: { id }, create: { id, added, removed }, update: { added: { increment: added }, removed: { increment: removed } } });

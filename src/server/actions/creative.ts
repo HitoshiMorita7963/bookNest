@@ -153,9 +153,9 @@ export async function saveSceneAction(chapterId: string, id: string | null, inpu
  * 執筆画面の自動保存。数秒ごとに呼ばれるので、アプリ全体ではなく、このシーンの執筆画面と作品の画面だけを無効化する
  * （画面は30秒間再利用されるため、前後のシーンから戻ったときに古い本文・文字数を表示しないように）。
  */
-export async function saveSceneContentAction(id: string, content: string, baseUpdatedAt: string | null, force = false): Promise<ActionResult<writing.SaveSceneResult>> {
+export async function saveSceneContentAction(id: string, content: string, baseUpdatedAt: string | null, force = false, copied = 0): Promise<ActionResult<writing.SaveSceneResult>> {
   try {
-    const data = await writing.saveSceneContent(prisma, id, { content, baseUpdatedAt, force });
+    const data = await writing.saveSceneContent(prisma, id, { content, baseUpdatedAt, force, copied: Number(copied) || 0 });
     if (data.ok) {
       revalidatePath(`/write/${id}`);
       // 目次の文字数（作品トップ・章・シーン）

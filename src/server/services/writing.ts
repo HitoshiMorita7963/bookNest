@@ -81,7 +81,7 @@ export type SaveSceneResult = { ok: true; updatedAt: string } | { ok: false; con
  * baseUpdatedAt（画面を開いたとき・前回保存したときの更新日時）より後に、別の端末などで本文が更新されていたら保存せずに知らせる。
  * force のときは上書きする。
  */
-export async function saveSceneContent(db: Db, id: string, input: { content: string; baseUpdatedAt?: string | null; force?: boolean }): Promise<SaveSceneResult> {
+export async function saveSceneContent(db: Db, id: string, input: { content: string; baseUpdatedAt?: string | null; force?: boolean; /** 前の保存のあとに貼り付けた字数（書いた字数に入れない） */ copied?: number }): Promise<SaveSceneResult> {
   const { content } = sceneContentSchema.parse({ content: input.content });
   const cur = await db.scene.findUnique({ where: { id }, select: { content: true, updatedAt: true } });
   if (!cur) throw new NotFoundError("シーン");
@@ -96,7 +96,7 @@ export async function saveSceneContent(db: Db, id: string, input: { content: str
     if (shouldSnapshot(old, content ?? "", last?.createdAt ?? null, new Date(), !!input.force)) await addSnapshot(db, id, old, "auto", input.force ? "上書きする前" : null);
   }
   const saved = await db.scene.update({ where: { id }, data: { content: content ?? null }, select: { updatedAt: true } });
-  await logWriting(db, old, content);
+  await logWriting(db, old, content, new Date(), input.copied && input.copied > 0 ? input.copied : 0);
   return { ok: true, updatedAt: saved.updatedAt.toISOString() };
 }
 
