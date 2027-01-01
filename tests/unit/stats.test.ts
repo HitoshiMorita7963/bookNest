@@ -163,6 +163,6 @@ describe("pages of books marked completed without progress", () => {
 
     await createGoal(db, { type: "YEARLY_PAGES", year: now.getFullYear(), target: 1000 });
     const goals = await listGoalsWithProgress(db, now.getFullYear());
-    expect(goals.find((g) => g.type === "YEARLY_PAGES")?.current).toBe(520);
+    expect(goals.find((g) => g.type === "YEARLY_PAGES")).toMatchObject({ current: 870, estimatedBooks: 1 }); // 目標では、ページ不明の本を350ページとして数える
   });
 });

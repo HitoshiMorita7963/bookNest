@@ -24,6 +24,7 @@ async function counts() {
     aiConv: await db.aIConversation.count({ where: { projectId: { not: null } } }),
     sceneLink: await db.sceneLink.count(),
     snapshot: await db.sceneSnapshot.count(),
+    writingDay: await db.writingDay.findMany(),
     termRule: await db.termRule.count(),
     contest: await db.contest.findMany({ select: { name: true, deadline: true } }),
   };
@@ -41,6 +42,7 @@ describe("Backup", () => {
     const s2 = await db.scene.create({ data: { chapterId: ch.id, title: "別れ" } });
     await db.sceneLink.create({ data: { projectId: p.id, fromId: s1.id, toId: s2.id, kind: "伏線" } });
     await db.sceneSnapshot.create({ data: { sceneId: s1.id, content: "前の本文", chars: 4, kind: "manual" } });
+    await db.writingDay.create({ data: { id: "2027-01-02", added: 120, removed: 20 } });
     await db.termRule.create({ data: { projectId: p.id, preferred: "一人", variants: "ひとり" } });
     await db.contest.create({ data: { projectId: p.id, name: "賞", deadline: new Date("2027-03-31T14:59:59Z") } });
     const n = await db.creativeNote.create({ data: { title: "アイデア", tags: { create: [{ tag: { connectOrCreate: { where: { name: "創作" }, create: { name: "創作" } } } }] } } });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { QUOTE_KINDS } from "@/lib/quote-kinds";
-import { BOOK_STATUSES, GOAL_TYPES, RECORD_STATUSES } from "./constants";
+import { BOOK_STATUSES, GOAL_TARGET_MAX, GOAL_TYPES, RECORD_STATUSES } from "./constants";
 
 const optText = (max: number) =>
   z
@@ -118,7 +118,7 @@ export const goalInputSchema = z.object({
   year: z.coerce.number().int().min(1900).max(3000),
   month: optInt(1, 12),
   genre: optText(50),
-  target: z.coerce.number().int().min(1, "1以上を入力してください").max(1000000),
+  target: z.coerce.number().int().min(1, "1以上を入力してください").max(GOAL_TARGET_MAX),
 });
 
 export const quoteInputSchema = z.object({

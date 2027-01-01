@@ -39,14 +39,21 @@ export const STATUS_COLOR: Record<BookStatus, string> = {
 export const RECORD_STATUSES = ["READING", "COMPLETED", "PAUSED", "DROPPED"] as const;
 export type RecordStatus = (typeof RECORD_STATUSES)[number];
 
-export const GOAL_TYPES = ["YEARLY_BOOKS", "YEARLY_PAGES", "MONTHLY_BOOKS", "GENRE_BOOKS"] as const;
+export const GOAL_TYPES = ["YEARLY_BOOKS", "YEARLY_PAGES", "YEARLY_CHARS", "MONTHLY_BOOKS", "GENRE_BOOKS"] as const;
 export type GoalType = (typeof GOAL_TYPES)[number];
 export const GOAL_LABEL: Record<GoalType, string> = {
   YEARLY_BOOKS: "年間冊数",
   YEARLY_PAGES: "年間ページ数",
+  YEARLY_CHARS: "年間の執筆字数",
   MONTHLY_BOOKS: "月間冊数",
   GENRE_BOOKS: "ジャンル別冊数",
 };
+export const goalUnit = (type: string) => (type === "YEARLY_PAGES" ? "ページ" : type === "YEARLY_CHARS" ? "字" : "冊");
+/** ホームに出す年間目標（この順に並べる） */
+export const YEARLY_GOAL_TYPES = ["YEARLY_BOOKS", "YEARLY_PAGES", "YEARLY_CHARS"] as const;
+/** ページ数の目標を冊数から決めるとき・ページ数が未登録の本を数えるときの、1冊あたりのページ数 */
+export const PAGES_PER_BOOK = 350;
+export const GOAL_TARGET_MAX = 10_000_000;
 
 /** ジャンルの候補（自動提案と同じ一覧。src/lib/classify.ts） */
 export const DEFAULT_GENRES: readonly string[] = GENRES;

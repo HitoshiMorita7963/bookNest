@@ -6,20 +6,21 @@ import { EmptyState } from "@/components/books/bits";
 import { Progress } from "@/components/ui/primitives";
 import { GoalActions, NewGoalButton } from "@/components/goals/goal-client";
 import { listGoalsWithProgress } from "@/server/services/goals";
-import { GOAL_LABEL, type GoalType } from "@/lib/constants";
+import { endOfToday } from "@/lib/jst";
+import { GOAL_LABEL, goalUnit, PAGES_PER_BOOK, type GoalType } from "@/lib/constants";
 import { formatNumber, progressPercent } from "@/lib/utils";
 
-export const metadata = { title: "読書目標" };
+export const metadata = { title: "目標" };
 
 export default async function GoalsPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const sp = await searchParams;
-  const thisYear = new Date().getFullYear();
+  const thisYear = endOfToday().getFullYear();
   const year = Number(sp.year) || thisYear;
   const goals = await listGoalsWithProgress(prisma, year);
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="読書目標" actions={<NewGoalButton defaultYear={year} />} />
+      <PageHeader title="目標" actions={<NewGoalButton key={year} defaultYear={year} yearlyBooks={goals.find((g) => g.type === "YEARLY_BOOKS")?.target ?? null} />} />
       <div className="mb-5 flex items-center justify-between">
         <Link href={`/goals?year=${year - 1}`} className="flex size-11 items-center justify-center rounded-full hover:bg-accent" aria-label="前の年">
           <ChevronLeft />
@@ -30,12 +31,12 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
         </Link>
       </div>
       {goals.length === 0 ? (
-        <EmptyState icon="🎯" title={`${year}年の目標はまだありません`} description="年間冊数・年間ページ数・月間冊数・ジャンル別冊数の目標を設定できます。" />
+        <EmptyState icon="🎯" title={`${year}年の目標はまだありません`} description="年間の冊数・ページ数・執筆字数と、月間・ジャンル別の冊数の目標を設定できます。" />
       ) : (
         <ul className="space-y-3">
           {goals.map((g) => {
             const pct = progressPercent(g.current, g.target);
-            const unit = g.type === "YEARLY_PAGES" ? "ページ" : "冊";
+            const unit = goalUnit(g.type);
             const ahead = g.current - g.expected;
             const title =
               g.type === "MONTHLY_BOOKS" ? `${g.month}月の冊数` : g.type === "GENRE_BOOKS" ? `${g.genre}の冊数` : GOAL_LABEL[g.type as GoalType];
@@ -66,6 +67,17 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                     <span>{ahead >= 0 ? `ペースより ${formatNumber(ahead)}${unit} 先行` : `ペースまで あと ${formatNumber(-ahead)}${unit}`}</span>
                   ) : null}
                 </div>
+                {g.written ? (
+                  <p className="mt-2 border-t pt-2 text-xs text-muted-foreground tabular-nums">
+                    {g.year === thisYear ? `今日 ${formatNumber(g.written.today)}字・今月 ${formatNumber(g.written.month)}字。` : ""}
+                    本文の増えた分から、同じ日に削った分を引いて数えます（空白・ルビは除く）
+                  </p>
+                ) : null}
+                {g.estimatedBooks ? (
+                  <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                    ページ数が未登録の{g.estimatedBooks}冊は、1冊{PAGES_PER_BOOK}ページとして数えています
+                  </p>
+                ) : null}
               </li>
             );
           })}

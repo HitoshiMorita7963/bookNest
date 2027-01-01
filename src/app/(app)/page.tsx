@@ -12,10 +12,12 @@ import { QuoteCard } from "@/components/quotes/quote-card";
 import { BookNestLogo } from "@/components/layout/logo";
 import { listReadingBooks } from "@/server/services/reading";
 import { getSummary } from "@/server/services/stats";
-import { getYearlyBookGoal } from "@/server/services/goals";
+import { getYearlyGoals } from "@/server/services/goals";
 import { recommendNext } from "@/server/services/recommend";
 import { bookListInclude } from "@/server/services/books";
 import { formatNumber, progressPercent } from "@/lib/utils";
+import { endOfToday } from "@/lib/jst";
+import { GOAL_LABEL, goalUnit, type GoalType } from "@/lib/constants";
 import { TodayNewsSection, TodayNewsSkeleton } from "@/components/news/news-list";
 
 export const dynamic = "force-dynamic";
@@ -29,11 +31,12 @@ function greeting(h: number) {
 
 export default async function HomePage() {
   const now = new Date();
-  const [user, reading, month, goal, quotes, completed, tsundoku, tsundokuCount, recs, total] = await Promise.all([
+  const today = endOfToday(now);
+  const [user, reading, month, goals, quotes, completed, tsundoku, tsundokuCount, recs, total] = await Promise.all([
     prisma.user.findUnique({ where: { id: "me" } }),
     listReadingBooks(prisma),
-    getSummary(prisma, "month", now),
-    getYearlyBookGoal(prisma, now.getFullYear()),
+    getSummary(prisma, "month", today),
+    getYearlyGoals(prisma, today.getFullYear()),
     prisma.quote.findMany({
       orderBy: { createdAt: "desc" },
       take: 2,
@@ -145,19 +148,28 @@ export default async function HomePage() {
       {/* 年間目標 */}
       <section aria-labelledby="h-goal">
         <SectionTitle action={<Link href="/goals" className="text-sm text-primary">目標</Link>}>
-          <span id="h-goal">🎯 {now.getFullYear()}年の目標</span>
+          <span id="h-goal">🎯 {today.getFullYear()}年の目標</span>
         </SectionTitle>
-        {goal ? (
-          <Link href="/goals" className="block rounded-2xl border bg-card p-4 hover:bg-accent/30">
-            <p className="text-2xl font-bold tabular-nums">
-              {goal.current}
-              <span className="text-base font-normal text-muted-foreground"> / {goal.target}冊</span>
-            </p>
-            <Progress value={progressPercent(goal.current, goal.target)} className="mt-2 h-3" label="年間目標の達成率" />
+        {goals.length ? (
+          <Link href="/goals" className="block space-y-4 rounded-2xl border bg-card p-4 hover:bg-accent/30">
+            {goals.map((g) => (
+              <div key={g.id}>
+                {goals.length > 1 ? <p className="text-xs text-muted-foreground">{GOAL_LABEL[g.type as GoalType]}</p> : null}
+                <p className="text-2xl font-bold tabular-nums">
+                  {formatNumber(g.current)}
+                  <span className="text-base font-normal text-muted-foreground">
+                    {" "}
+                    / {formatNumber(g.target)}
+                    {goalUnit(g.type)}
+                  </span>
+                </p>
+                <Progress value={progressPercent(g.current, g.target)} className="mt-2 h-3" label={`${GOAL_LABEL[g.type as GoalType]}の達成率`} />
+              </div>
+            ))}
           </Link>
         ) : (
           <Link href="/goals" className="flex items-center justify-between rounded-2xl border border-dashed p-4 text-sm text-muted-foreground hover:bg-accent/40">
-            年間の読書目標を設定しましょう
+            今年の目標（冊数・ページ数・書いた字数）を設定しましょう
             <ChevronRight className="size-4" />
           </Link>
         )}

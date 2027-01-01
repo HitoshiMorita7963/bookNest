@@ -7,16 +7,18 @@ import { ReadingHeatmap } from "@/components/stats/heatmap";
 import { StatTile } from "@/components/stats/period-tabs";
 import { Card, CardContent } from "@/components/ui/primitives";
 import { getDailyActivity } from "@/server/services/stats";
+import { endOfToday } from "@/lib/jst";
 import { formatNumber } from "@/lib/utils";
 
 export const metadata = { title: "読書カレンダー" };
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const sp = await searchParams;
-  const thisYear = new Date().getFullYear();
+  const today = endOfToday();
+  const thisYear = today.getFullYear();
   const year = Math.min(thisYear, Math.max(1990, Number(sp.year) || thisYear));
   const from = new Date(year, 0, 1);
-  const to = year === thisYear ? new Date() : new Date(year, 11, 31, 23, 59, 59);
+  const to = year === thisYear ? today : new Date(year, 11, 31, 23, 59, 59);
   const activity = await getDailyActivity(prisma, from, to);
   const days = Object.values(activity);
   const pages = days.reduce((s, d) => s + d.pages, 0);

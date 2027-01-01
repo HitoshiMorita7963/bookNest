@@ -197,7 +197,7 @@ model ShelfBook {
 
 model ReadingGoal {
   id        String   @id @default(cuid())
-  // YEARLY_BOOKS | YEARLY_PAGES | MONTHLY_BOOKS | GENRE_BOOKS
+  // YEARLY_BOOKS | YEARLY_PAGES | YEARLY_CHARS（書いた字数） | MONTHLY_BOOKS | GENRE_BOOKS
   type      String
   year      Int
   month     Int?
@@ -550,6 +550,16 @@ model Scene {
   bookmarks SceneBookmark[]
 
   @@index([chapterId])
+}
+
+/**
+ * 書いた字数（日ごと）。本文を保存するたびに、増えた字数・減った字数を足す（services/writing-day.ts）。
+ * シーンや作品を消しても、書いた記録は残す
+ */
+model WritingDay {
+  id      String @id // 日本時間の日付 YYYY-MM-DD
+  added   Int    @default(0)
+  removed Int    @default(0)
 }
 
 /**

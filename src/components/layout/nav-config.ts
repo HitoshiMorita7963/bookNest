@@ -74,7 +74,7 @@ export const SIDEBAR_GROUPS: { title?: string; items: NavItem[] }[] = [
     items: [
       { href: "/stats", label: "統計", icon: BarChart3 },
       { href: "/calendar", label: "読書カレンダー", icon: CalendarDays },
-      { href: "/goals", label: "読書目標", icon: Target },
+      { href: "/goals", label: "目標", icon: Target },
       { href: "/paths", label: "読書ルート", icon: Route },
       { href: "/insights", label: "読書傾向", icon: TrendingUp },
       { href: "/life", label: "私の読書人生", icon: Sparkles },

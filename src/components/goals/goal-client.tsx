@@ -7,10 +7,10 @@ import { Loader2, Plus, Trash2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/form-controls";
 import { Sheet, SheetContent } from "@/components/ui/overlays";
-import { DEFAULT_GENRES, GOAL_LABEL, GOAL_TYPES, type GoalType } from "@/lib/constants";
+import { DEFAULT_GENRES, GOAL_LABEL, GOAL_TYPES, goalUnit, PAGES_PER_BOOK, type GoalType } from "@/lib/constants";
 import { createGoalAction, deleteGoalAction, updateGoalTargetAction } from "@/server/actions/goals";
 
-export function NewGoalButton({ defaultYear }: { defaultYear: number }) {
+export function NewGoalButton({ defaultYear, yearlyBooks }: { defaultYear: number; /** その年の年間冊数の目標 */ yearlyBooks: number | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<GoalType>("YEARLY_BOOKS");
@@ -18,7 +18,21 @@ export function NewGoalButton({ defaultYear }: { defaultYear: number }) {
   const [month, setMonth] = useState(String(new Date().getMonth() + 1));
   const [genre, setGenre] = useState("");
   const [target, setTarget] = useState("");
+  const [books, setBooks] = useState("");
   const [pending, start] = useTransition();
+
+  /** 冊数を入れたら、1冊350ページとして目標ページ数を出す */
+  function changeBooks(v: string) {
+    setBooks(v);
+    const n = Number(v.normalize("NFKC"));
+    setTarget(Number.isInteger(n) && n > 0 ? String(n * PAGES_PER_BOOK) : "");
+  }
+  function changeType(t: GoalType) {
+    setType(t);
+    // 単位が変わるので、入れた値は引き継がない。ページ数は年間冊数の目標から計算しておく
+    if (t === "YEARLY_PAGES" && yearlyBooks) changeBooks(String(yearlyBooks));
+    else if (goalUnit(t) !== goalUnit(type)) setTarget("");
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,6 +42,8 @@ export function NewGoalButton({ defaultYear }: { defaultYear: number }) {
       toast.success("目標を設定しました");
       setOpen(false);
       setTarget("");
+      setBooks("");
+      setType("YEARLY_BOOKS");
       router.refresh();
     });
   }
@@ -38,10 +54,10 @@ export function NewGoalButton({ defaultYear }: { defaultYear: number }) {
         <Plus /> 目標を追加
       </Button>
       <Sheet open={open} onOpenChange={setOpen} repositionInputs={false}>
-        <SheetContent title="読書目標を設定">
+        <SheetContent title="目標を設定">
           <form onSubmit={submit} className="space-y-4">
             <Field label="目標の種類" htmlFor="g-type">
-              <NativeSelect id="g-type" value={type} onChange={(e) => setType(e.target.value as GoalType)}>
+              <NativeSelect id="g-type" value={type} onChange={(e) => changeType(e.target.value as GoalType)}>
                 {GOAL_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {GOAL_LABEL[t]}
@@ -75,8 +91,13 @@ export function NewGoalButton({ defaultYear }: { defaultYear: number }) {
                 </datalist>
               </Field>
             ) : null}
-            <Field label={type === "YEARLY_PAGES" ? "目標ページ数" : "目標冊数"} htmlFor="g-target">
-              <Input id="g-target" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={type === "YEARLY_PAGES" ? "20000" : "50"} required />
+            {type === "YEARLY_PAGES" ? (
+              <Field label="冊数から計算" htmlFor="g-books" hint={`1冊${PAGES_PER_BOOK}ページとして、下の目標ページ数に入れます`}>
+                <Input id="g-books" inputMode="numeric" value={books} onChange={(e) => changeBooks(e.target.value)} placeholder="80" />
+              </Field>
+            ) : null}
+            <Field label={type === "YEARLY_PAGES" ? "目標ページ数" : type === "YEARLY_CHARS" ? "目標の字数" : "目標冊数"} htmlFor="g-target" hint={type === "YEARLY_CHARS" ? "執筆画面で書いた本文の字数を、自動で数えます" : undefined}>
+              <Input id="g-target" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={type === "YEARLY_PAGES" ? "28000" : type === "YEARLY_CHARS" ? "200000" : "50"} required />
             </Field>
             <Button type="submit" size="lg" className="w-full" disabled={pending || !target}>
               {pending ? <Loader2 className="animate-spin" /> : null}

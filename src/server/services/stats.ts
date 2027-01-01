@@ -1,10 +1,11 @@
 import { addDays, differenceInCalendarDays, endOfDay, format, startOfDay, startOfMonth, startOfYear, subDays, subMonths, subYears } from "date-fns";
 import type { Db } from "@/lib/db";
+import { endOfToday } from "@/lib/jst";
 
 export type Period = "month" | "year" | "last12" | "all";
 export const PERIOD_LABEL: Record<Period, string> = { month: "今月", year: "今年", last12: "過去1年", all: "全期間" };
 
-export function periodRange(period: Period, now = new Date()): { from: Date | null; to: Date } {
+export function periodRange(period: Period, now = endOfToday()): { from: Date | null; to: Date } {
   const to = now;
   switch (period) {
     case "month":
@@ -49,10 +50,10 @@ export interface PageEntry {
 /**
  * 進捗を記録せずに読了にした本のページ数を、読了日に計上する。
  * 読書記録の期間中に進捗として記録したページは差し引くので、二重には数えない。
- * （ページ数が未登録の本は数えられない）
+ * ページ数が未登録の本は数えない。assumePages を渡すと、そのページ数の本として数える
  */
-export async function completionPages(db: Db, records: Pick<CompletedRecord, "startedAt" | "finishedAt" | "book">[]): Promise<PageEntry[]> {
-  const targets = records.filter((r) => r.finishedAt && r.book.pageCount);
+export async function completionPages(db: Db, records: Pick<CompletedRecord, "startedAt" | "finishedAt" | "book">[], assumePages = 0): Promise<PageEntry[]> {
+  const targets = records.filter((r) => r.finishedAt && (r.book.pageCount || assumePages));
   if (!targets.length) return [];
   const ids = [...new Set(targets.map((r) => r.book.id))];
   const sessions = await db.readingSession.findMany({ where: { bookId: { in: ids } }, select: { bookId: true, date: true, pagesRead: true } });
@@ -61,19 +62,19 @@ export async function completionPages(db: Db, records: Pick<CompletedRecord, "st
       const end = endOfDay(r.finishedAt!);
       const start = r.startedAt ? startOfDay(r.startedAt) : null;
       const logged = sessions.filter((s) => s.bookId === r.book.id && s.date <= end && (!start || s.date >= start)).reduce((sum, s) => sum + s.pagesRead, 0);
-      return { date: r.finishedAt!, pagesRead: Math.max(0, r.book.pageCount! - logged) };
+      return { date: r.finishedAt!, pagesRead: Math.max(0, (r.book.pageCount || assumePages) - logged) };
     })
     .filter((e) => e.pagesRead > 0);
 }
 
 /** 期間内に読んだページ数（進捗の記録 ＋ 進捗なしで読了にした本） */
-export async function pagesInRange(db: Db, from: Date | null, to: Date): Promise<number> {
+export async function pagesInRange(db: Db, from: Date | null, to: Date, assumePages = 0): Promise<number> {
   const [records, sessions] = await Promise.all([completedRecords(db, from, to), sessionsIn(db, from, to)]);
-  const extra = await completionPages(db, records);
+  const extra = await completionPages(db, records, assumePages);
   return [...sessions, ...extra].reduce((s, x) => s + x.pagesRead, 0);
 }
 
-export async function getSummary(db: Db, period: Period, now = new Date()) {
+export async function getSummary(db: Db, period: Period, now = endOfToday()) {
   const { from, to } = periodRange(period, now);
   const [records, sessions] = await Promise.all([completedRecords(db, from, to), sessionsIn(db, from, to)]);
   return summarize(records, [...sessions, ...(await completionPages(db, records))]);
@@ -102,7 +103,7 @@ function summarize(records: CompletedRecord[], sessions: (SessionRow | PageEntry
 }
 
 /** 月別の読了冊数・ページ数 */
-export async function getMonthlySeries(db: Db, period: Period, now = new Date()) {
+export async function getMonthlySeries(db: Db, period: Period, now = endOfToday()) {
   let { from } = periodRange(period, now);
   const to = now;
   if (period === "month") from = startOfMonth(subMonths(now, 5)); // 今月表示時も直近6か月の推移を見せる
@@ -134,7 +135,7 @@ export async function getMonthlySeries(db: Db, period: Period, now = new Date())
 /** 年別の読了冊数・ページ数・評価・フレーズ数（読書人生ページ用） */
 export async function getYearlySeries(db: Db) {
   const [records, sessions, quotes, knowledge] = await Promise.all([
-    completedRecords(db, null, new Date()),
+    completedRecords(db, null, endOfToday()),
     db.readingSession.findMany({ select: { date: true, pagesRead: true } }),
     db.quote.findMany({ select: { createdAt: true } }),
     db.knowledgeNote.findMany({ select: { createdAt: true } }),
@@ -167,7 +168,7 @@ export async function getYearlySeries(db: Db) {
     }));
 }
 
-export async function getGenreDistribution(db: Db, period: Period, now = new Date()) {
+export async function getGenreDistribution(db: Db, period: Period, now = endOfToday()) {
   const { from, to } = periodRange(period, now);
   const records = await completedRecords(db, from, to);
   const map = new Map<string, number>();
@@ -178,7 +179,7 @@ export async function getGenreDistribution(db: Db, period: Period, now = new Dat
   return [...map.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 }
 
-export async function getRatingDistribution(db: Db, period: Period, now = new Date()) {
+export async function getRatingDistribution(db: Db, period: Period, now = endOfToday()) {
   const { from, to } = periodRange(period, now);
   const records = await completedRecords(db, from, to);
   return [5, 4, 3, 2, 1].map((r) => ({ rating: r, label: "★".repeat(r), count: records.filter((x) => x.rating === r).length }));
@@ -203,7 +204,7 @@ export async function getDailyActivity(db: Db, from: Date, to: Date) {
   return Object.fromEntries([...map.entries()].map(([k, v]) => [k, { pages: v.pages, minutes: v.minutes, sessions: v.sessions, books: v.books.size }]));
 }
 
-export async function getStreak(db: Db, now = new Date()) {
+export async function getStreak(db: Db, now = endOfToday()) {
   const activity = await getDailyActivity(db, subYears(now, 1), now);
   let streak = 0;
   let d = startOfDay(now);
@@ -215,7 +216,7 @@ export async function getStreak(db: Db, now = new Date()) {
   return streak;
 }
 
-export async function getTopAuthors(db: Db, period: Period, take = 5, now = new Date()) {
+export async function getTopAuthors(db: Db, period: Period, take = 5, now = endOfToday()) {
   const { from, to } = periodRange(period, now);
   const records = await completedRecords(db, from, to);
   const map = new Map<string, { id: string; name: string; count: number }>();
@@ -234,7 +235,7 @@ export async function getTopAuthors(db: Db, period: Period, take = 5, now = new 
  * 期間別の集計・月別推移・ジャンル・評価・ヒートマップ・連続日数をメモリ上で計算する。
  * （クラウド DB では問い合わせ回数がそのまま表示速度に影響するため）
  */
-export async function getStatsPageData(db: Db, period: Period, now = new Date()) {
+export async function getStatsPageData(db: Db, period: Period, now = endOfToday()) {
   const { from } = periodRange(period, now);
   const yearStart = startOfYear(now);
   const heatFrom = startOfDay(subDays(now, 364));

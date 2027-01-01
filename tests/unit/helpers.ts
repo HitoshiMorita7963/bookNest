@@ -45,6 +45,7 @@ export async function resetDb() {
   await db.author.deleteMany();
   await db.tag.deleteMany();
   await db.readingGoal.deleteMany();
+  await db.writingDay.deleteMany();
   // 設定（AI の利用・削除したサンプルの記録など）もテストごとに初期化する
   await db.user.deleteMany();
 }

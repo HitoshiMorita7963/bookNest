@@ -9,6 +9,7 @@ import { ReadingHeatmap } from "@/components/stats/heatmap";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/books/bits";
 import { PERIOD_LABEL, getStatsPageData, type Period } from "@/server/services/stats";
+import { endOfToday } from "@/lib/jst";
 import { formatNumber } from "@/lib/utils";
 
 export const metadata = { title: "統計" };
@@ -16,7 +17,7 @@ export const metadata = { title: "統計" };
 export default async function StatsPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   const sp = await searchParams;
   const period: Period = sp.period && sp.period in PERIOD_LABEL ? (sp.period as Period) : "year";
-  const now = new Date();
+  const now = endOfToday();
   const { summary, monthly, genres, ratings, activity, streak, yearSummary } = await getStatsPageData(prisma, period, now);
   const hasAny = summary.books > 0 || summary.pagesRead > 0;
 
@@ -122,7 +123,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 
         <nav className="grid gap-2 sm:grid-cols-3">
           {[
-            { href: "/goals", label: "読書目標", icon: Target },
+            { href: "/goals", label: "目標", icon: Target },
             { href: "/insights", label: "読書傾向分析", icon: TrendingUp },
             { href: "/life", label: "私の読書人生", icon: Sparkles },
           ].map((l) => (
