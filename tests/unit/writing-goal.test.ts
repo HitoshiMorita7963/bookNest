@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, resetDb } from "./helpers";
 import { saveSceneContent } from "@/server/services/writing";
 import { createScene, deleteScene, updateScene } from "@/server/services/novels";
-import { jstDay, logWriting, writtenChars } from "@/server/services/writing-day";
+import { jstDay } from "@/lib/jst";
+import { logWriting, writtenChars } from "@/server/services/writing-day";
 import { createGoal, getYearlyGoals } from "@/server/services/goals";
 
 beforeEach(resetDb);

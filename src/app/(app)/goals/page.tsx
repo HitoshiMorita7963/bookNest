@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/books/bits";
 import { Progress } from "@/components/ui/primitives";
 import { GoalActions, NewGoalButton } from "@/components/goals/goal-client";
 import { listGoalsWithProgress } from "@/server/services/goals";
+import { endOfToday } from "@/lib/jst";
 import { GOAL_LABEL, goalUnit, PAGES_PER_BOOK, type GoalType } from "@/lib/constants";
 import { formatNumber, progressPercent } from "@/lib/utils";
 
@@ -13,7 +14,7 @@ export const metadata = { title: "目標" };
 
 export default async function GoalsPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const sp = await searchParams;
-  const thisYear = new Date().getFullYear();
+  const thisYear = endOfToday().getFullYear();
   const year = Number(sp.year) || thisYear;
   const goals = await listGoalsWithProgress(prisma, year);
 

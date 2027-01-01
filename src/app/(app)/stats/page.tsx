@@ -9,6 +9,7 @@ import { ReadingHeatmap } from "@/components/stats/heatmap";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/books/bits";
 import { PERIOD_LABEL, getStatsPageData, type Period } from "@/server/services/stats";
+import { endOfToday } from "@/lib/jst";
 import { formatNumber } from "@/lib/utils";
 
 export const metadata = { title: "統計" };
@@ -16,7 +17,7 @@ export const metadata = { title: "統計" };
 export default async function StatsPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   const sp = await searchParams;
   const period: Period = sp.period && sp.period in PERIOD_LABEL ? (sp.period as Period) : "year";
-  const now = new Date();
+  const now = endOfToday();
   const { summary, monthly, genres, ratings, activity, streak, yearSummary } = await getStatsPageData(prisma, period, now);
   const hasAny = summary.books > 0 || summary.pagesRead > 0;
 

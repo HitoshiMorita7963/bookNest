@@ -4,6 +4,7 @@
  */
 import { differenceInCalendarDays, subMonths } from "date-fns";
 import type { Db } from "@/lib/db";
+import { endOfToday } from "@/lib/jst";
 import { pagesInRange } from "./stats";
 
 export type InsightPeriod = "3m" | "1y" | "all";
@@ -46,7 +47,7 @@ function countBy<T>(items: T[], key: (t: T) => string | string[] | null | undefi
   return [...m.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
 }
 
-export async function analyzeTrends(db: Db, period: InsightPeriod, now = new Date()) {
+export async function analyzeTrends(db: Db, period: InsightPeriod, now = endOfToday()) {
   const { from, prevFrom } = rangeOf(period, now);
   const [records, prev, quotes, addedBooks] = await Promise.all([
     completedIn(db, from, new Date(now.getTime() + 1)),
@@ -137,7 +138,7 @@ export async function lifeSummary(db: Db) {
   ]);
   return {
     completed,
-    pages: await pagesInRange(db, null, new Date()),
+    pages: await pagesInRange(db, null, endOfToday()),
     minutes: pages._sum.minutes ?? 0,
     quotes,
     knowledge,

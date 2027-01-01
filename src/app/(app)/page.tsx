@@ -16,6 +16,7 @@ import { getYearlyGoals } from "@/server/services/goals";
 import { recommendNext } from "@/server/services/recommend";
 import { bookListInclude } from "@/server/services/books";
 import { formatNumber, progressPercent } from "@/lib/utils";
+import { endOfToday } from "@/lib/jst";
 import { GOAL_LABEL, goalUnit, type GoalType } from "@/lib/constants";
 import { TodayNewsSection, TodayNewsSkeleton } from "@/components/news/news-list";
 
@@ -30,11 +31,12 @@ function greeting(h: number) {
 
 export default async function HomePage() {
   const now = new Date();
+  const today = endOfToday(now);
   const [user, reading, month, goals, quotes, completed, tsundoku, tsundokuCount, recs, total] = await Promise.all([
     prisma.user.findUnique({ where: { id: "me" } }),
     listReadingBooks(prisma),
-    getSummary(prisma, "month", now),
-    getYearlyGoals(prisma, now.getFullYear()),
+    getSummary(prisma, "month", today),
+    getYearlyGoals(prisma, today.getFullYear()),
     prisma.quote.findMany({
       orderBy: { createdAt: "desc" },
       take: 2,
@@ -146,7 +148,7 @@ export default async function HomePage() {
       {/* 年間目標 */}
       <section aria-labelledby="h-goal">
         <SectionTitle action={<Link href="/goals" className="text-sm text-primary">目標</Link>}>
-          <span id="h-goal">🎯 {now.getFullYear()}年の目標</span>
+          <span id="h-goal">🎯 {today.getFullYear()}年の目標</span>
         </SectionTitle>
         {goals.length ? (
           <Link href="/goals" className="block space-y-4 rounded-2xl border bg-card p-4 hover:bg-accent/30">

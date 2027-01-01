@@ -4,12 +4,8 @@
  * （推敲で削っても年間の字数が減らないように。同じ日に本文を別のシーンへ移しても、二重には数えない）
  */
 import type { Db } from "@/lib/db";
+import { jstDay } from "@/lib/jst";
 import { countChars } from "@/lib/manuscript";
-
-/** 日本時間の日付（YYYY-MM-DD）。サーバーの時刻は UTC のことがあるため */
-export function jstDay(d: Date): string {
-  return new Date(d.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
 
 /** 本文の変更を、その日の字数に足す。記録できなくても、本文の保存は失敗させない */
 export async function logWriting(db: Db, before: string | null | undefined, after: string | null | undefined, now = new Date()) {
