@@ -105,7 +105,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               <p className="mb-2 text-sm text-muted-foreground">月別の執筆字数</p>
               <ColumnChart data={months} xKey="label" yKey="chars" unit="字" label="月別執筆字数のグラフ" />
             </div>
-            <p className="text-xs text-muted-foreground">2027年1月2日から記録しています。削った分は引きません（空白・ルビは除く）</p>
+            <p className="text-xs text-muted-foreground">2027年1月2日から記録しています。削った分は引かず、貼り付けた分は入れません（空白・ルビは除く）</p>
           </CardContent>
         </Card>
 

@@ -136,3 +136,47 @@ test("執筆画面：目次からシーンを書き、自動保存して、続�
   await page.getByRole("link", { name: /続きを書く/ }).click();
   await expect(page.getByRole("heading", { name: "嵐の前" })).toBeVisible();
 });
+
+test("書いた字数：打った字は数え、貼り付け・元に戻す・削った分は数えない", async ({ page }) => {
+  const written = async () => {
+    await page.goto("/stats?period=month");
+    const tile = page.locator("div", { has: page.getByText("書いた字数", { exact: true }) }).last();
+    return Number((await tile.innerText()).replace(/[^\d]/g, ""));
+  };
+  await page.goto("/creative/projects/new");
+  await page.getByLabel("作品タイトル *").fill("字数の確認");
+  await page.getByRole("button", { name: "作品を作る" }).click();
+  await expect(page).toHaveURL(/\/creative\/projects\/c[a-z0-9]+$/);
+  await page.goto(`${page.url()}/chapters`);
+  await page.getByRole("button", { name: "章", exact: true }).click();
+  await submitSheet(page, { "章タイトル *": "一" });
+  await chapterItem(page, "一").getByRole("button", { name: "シーン" }).click();
+  await submitSheet(page, { "シーン名 *": "港" });
+  await expect(page).toHaveURL(/\/write\/c[a-z0-9]+$/);
+  const scene = page.url();
+  const before = await written();
+
+  await page.goto(scene);
+  const body = page.getByRole("textbox", { name: "本文" });
+  await body.pressSequentially("朝の港に船が着いた。"); // 10字
+  await saved(page);
+  // 切り取って保存したあとに貼り付ける（文の移動）。続けてもう一度貼り、少し打つ
+  await body.press("ControlOrMeta+a");
+  await body.press("ControlOrMeta+x");
+  await expect(body).toHaveValue("");
+  await saved(page);
+  await body.press("ControlOrMeta+v");
+  await body.press("ControlOrMeta+v");
+  await body.pressSequentially("夜。"); // 2字
+  await expect(body).toHaveValue("朝の港に船が着いた。朝の港に船が着いた。夜。");
+  await saved(page);
+  // 全部消して保存し、元に戻す
+  await body.press("ControlOrMeta+a");
+  await body.press("Delete");
+  await saved(page);
+  await body.press("ControlOrMeta+z");
+  await expect(body).toHaveValue(/夜。$/);
+  await saved(page);
+
+  expect((await written()) - before).toBe(12);
+});

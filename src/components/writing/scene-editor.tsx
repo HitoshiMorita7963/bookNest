@@ -13,6 +13,7 @@ import { ManuscriptBody } from "@/components/manuscript/manuscript-body";
 import { MANUSCRIPT_CSS } from "@/components/manuscript/manuscript-css";
 import { SCENE_STATUSES, SCENE_STATUS_LABEL, type SceneStatus } from "@/lib/constants";
 import { countChars, countLines } from "@/lib/manuscript";
+import { isCopiedInput, writtenDiff } from "@/lib/written";
 import { PAGE_FORMATS, formatPages, type PageFormat } from "@/lib/page-format";
 import { cn } from "@/lib/utils";
 import { clearBookmarkAction, saveSceneContentAction, setBookmarkAction, setSceneStatusAction } from "@/server/actions/creative";
@@ -229,6 +230,10 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
   const saving = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const composing = useRef(false);
+  /** 前の保存のあとに、貼り付けなどで増えた字数（「書いた字数」から除く） */
+  const copied = useRef(0);
+  /** 次の入力は貼り付け、または前の版に戻したもの */
+  const copyNext = useRef(false);
 
   const deferred = useDeferredValue(content);
   const chars = useMemo(() => countChars(deferred), [deferred]);
@@ -249,7 +254,8 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
       }
       const job = (async () => {
         setSave("saving");
-        const res = await saveSceneContentAction(scene.id, text, baseRef.current, force);
+        const sent = copied.current;
+        const res = await saveSceneContentAction(scene.id, text, baseRef.current, force, sent);
         if (!res.ok) {
           setSave("error");
           return false;
@@ -261,6 +267,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
         }
         baseRef.current = res.data.updatedAt;
         savedRef.current = text;
+        copied.current -= sent;
         setConflict(null);
         if (contentRef.current === text) {
           clearDraft(scene.id);
@@ -296,7 +303,9 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
     return doSave();
   }, [doSave]);
 
-  function onChange(value: string) {
+  function onChange(value: string, inputType?: string) {
+    if (copyNext.current || isCopiedInput(inputType)) copied.current += writtenDiff(contentRef.current, value).added;
+    copyNext.current = false;
     // 書き直すと読む位置がずれるので、読み上げは止める
     if (reader.reading) reader.stop();
     contentRef.current = value;
@@ -658,6 +667,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
               onClick={() => {
                 contentRef.current = conflict.content;
                 savedRef.current = conflict.content;
+                copied.current = 0;
                 baseRef.current = conflict.updatedAt;
                 setContent(conflict.content);
                 clearDraft(scene.id);
@@ -677,7 +687,12 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
           <textarea
             ref={area}
             value={content}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => onChange(e.target.value, (e.nativeEvent as InputEvent).inputType)}
+            onPaste={() => {
+              copyNext.current = true;
+              // 画像など、文字にならない貼り付けでは入力が起きないので、印を残さない
+              setTimeout(() => (copyNext.current = false), 0);
+            }}
             onCompositionStart={() => {
               composing.current = true;
             }}
@@ -747,6 +762,7 @@ export function SceneEditor({ scene, chapter, project, prev, next, ai, pageForma
             // 書く画面に戻してから入れ替える（元に戻す〔Ctrl+Z〕で取り消せるように、テキスト欄への入力として入れる）
             requestAnimationFrame(() => {
               const el = area.current;
+              copyNext.current = true;
               if (el) replaceRange(el, 0, el.value.length, text);
               else onChange(text);
             });

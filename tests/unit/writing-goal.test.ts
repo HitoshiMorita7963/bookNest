@@ -3,7 +3,8 @@ import { db, resetDb } from "./helpers";
 import { saveSceneContent } from "@/server/services/writing";
 import { createScene, deleteScene, updateScene } from "@/server/services/novels";
 import { jstDay } from "@/lib/jst";
-import { logWriting, writingStats, writtenChars, writtenDiff } from "@/server/services/writing-day";
+import { isCopiedInput, writtenDiff } from "@/lib/written";
+import { logWriting, writingStats, writtenChars } from "@/server/services/writing-day";
 import { createGoal, getYearlyGoals } from "@/server/services/goals";
 
 beforeEach(resetDb);
@@ -57,6 +58,18 @@ describe("written characters", () => {
     expect(writtenDiff("灯台の夜。\n朝。", "　|灯台《とうだい》の夜。\n\n　朝。")).toEqual({ added: 0, removed: 0 });
     // 比べきれないほど大きく変わったときは、字数の差だけ
     expect(writtenDiff("あ".repeat(3000), "い".repeat(3100))).toEqual({ added: 100, removed: 0 });
+  });
+
+  it("leaves out pasted text", async () => {
+    const ch = await chapter();
+    const s = await createScene(db, ch.id, { title: "a" });
+    await saveSceneContent(db, s.id, { content: "朝の港。" + "写".repeat(100), copied: 100 });
+    expect((await db.writingDay.findFirstOrThrow()).added).toBe(4);
+    // 貼ってすぐ消したときなど、増えた字より多くても負にはしない
+    await saveSceneContent(db, s.id, { content: "朝の港。夜" + "写".repeat(100), copied: 50 });
+    expect((await db.writingDay.findFirstOrThrow()).added).toBe(4);
+    expect(["insertFromPaste", "insertFromDrop", "historyUndo"].every(isCopiedInput)).toBe(true);
+    expect([undefined, "insertText", "insertCompositionText", "insertLineBreak", "deleteByCut"].some(isCopiedInput)).toBe(false);
   });
 
   it("sums a period and each month for the statistics page", async () => {
